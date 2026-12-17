@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -27,6 +28,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var restored = false
     private var lastWritten: String? = null
+    private fun automaticBackupFile(): File? {
+        val dirs = getExternalFilesDirs(null).filterNotNull()
+        val base = dirs.firstOrNull { Environment.isExternalStorageRemovable(it) }
+            ?: dirs.firstOrNull() ?: return null
+        val folder = File(base, "PaperInShot")
+        if (!folder.exists() && !folder.mkdirs()) return null
+        return File(folder, "paperinshot-backup.json")
+    }
     private fun backupFolder(): DocumentFile? {
         val uri = prefs.getString("folder", null)?.let(Uri::parse) ?: return null
         val root = DocumentFile.fromTreeUri(this, uri) ?: return null
@@ -57,8 +66,10 @@ class MainActivity : ComponentActivity() {
                     val data = safe.toString()
                     val local = File(filesDir, "paperinshot-backup.json")
                     local.writeText(data)
-                    val folder = backupFolder() ?: return@execute
                     if (lastWritten == data) return@execute
+                    automaticBackupFile()?.let { if (!it.exists() || it.readText() != data) it.writeText(data) }
+                    val folder = backupFolder()
+                    if (folder == null) { lastWritten = data; return@execute }
                     val document = folder.findFile("paperinshot-backup.json")
                         ?: folder.createFile("application/json", "paperinshot-backup.json")
                         ?: return@execute
@@ -103,7 +114,8 @@ class MainActivity : ComponentActivity() {
                             val uri = prefs.getString("folder", null)?.let(Uri::parse)
                             val doc = if (uri != null) backupFolder()?.findFile("paperinshot-backup.json") else null
                             if (doc != null) contentResolver.openInputStream(doc.uri)?.bufferedReader()?.use { it.readText() }
-                            else File(filesDir, "paperinshot-backup.json").takeIf { it.exists() }?.readText()
+                            else (automaticBackupFile()?.takeIf { it.exists() }
+                                ?: File(filesDir, "paperinshot-backup.json").takeIf { it.exists() })?.readText()
                         } catch (_: Exception) { null }
                         if (backup != null && backup.length < 3_000_000) {
                             val encoded = JSONObject.quote(backup)
@@ -117,7 +129,6 @@ class MainActivity : ComponentActivity() {
                     if(window.PaperInShotBackup)return;
                     const snapshot=()=>{let x={};for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i);if(k.startsWith('rr_')||k.startsWith('deck-')||k.startsWith('concept-'))x[k]=localStorage.getItem(k)}return JSON.stringify(x)};
                     window.PaperInShotBackup={sync:()=>PaperInShotNative.saveSnapshot(snapshot()),chooseFolder:()=>PaperInShotNative.selectBackupFolder()};
-                    const b=document.createElement('button');b.textContent='Set backup folder';b.setAttribute('aria-label','Choose SD card backup folder');b.style.cssText='position:fixed;right:12px;bottom:16px;z-index:99999;background:#19345a;color:white;border:1px solid #7b9aca;border-radius:20px;padding:10px 14px;font-size:12px';b.onclick=()=>window.PaperInShotBackup.chooseFolder();if(!PaperInShotNative.isBackupConfigured())document.body.appendChild(b);
                     window.addEventListener('online',()=>window.PaperInShotBackup.sync());
                     window.addEventListener('visibilitychange',()=>{if(!document.hidden)window.PaperInShotBackup.sync()});
                     window.addEventListener('storage',()=>window.PaperInShotBackup.sync());
