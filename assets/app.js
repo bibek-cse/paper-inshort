@@ -471,7 +471,7 @@ async function enrichConceptImage(it, dk) {
       const api = new URL('https://commons.wikimedia.org/w/api.php');
       api.searchParams.set('action', 'query');
       api.searchParams.set('generator', 'search');
-      api.searchParams.set('gsrsearch', 'filetype:bitmap ' + query + ' diagram');
+      api.searchParams.set('gsrsearch', query + ' diagram');
       api.searchParams.set('gsrnamespace', '6');
       api.searchParams.set('gsrlimit', '12');
       api.searchParams.set('prop', 'imageinfo');
