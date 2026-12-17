@@ -161,6 +161,20 @@ function paperConcepts() {
   }
   return out;
 }
+function foundationalConceptSlides(it) {
+  const title = String(it.title || '').toLowerCase();
+  if (!/equal error rate|^eer\b/.test(title)) return [];
+  return [
+    { title: 'EER: precise operating-point definition', icon: '∑', text: 'For a similarity score s and acceptance threshold τ: FAR(τ)=P(s≥τ | impostor) and FRR(τ)=P(s<τ | genuine). EER is the error rate at a threshold where FAR and FRR intersect (or an interpolated crossing).' },
+    { title: 'How to calculate EER correctly', icon: '⚙️', flow: ['Collect genuine and impostor trial scores with ground-truth labels.', 'Sweep unique score thresholds and calculate FAR and FRR.', 'Locate the crossing; interpolate between adjacent thresholds when necessary.', 'Report EER as a percentage, with trial protocol and confidence interval when feasible.'] },
+    { title: 'Why EER alone can mislead', icon: '⚠️', points: ['EER is threshold-independent as a summary, but it is evaluated at a particular equal-error operating point.', 'Deployment may require FAR far below EER; report TAR at a specified FAR.', 'Class imbalance, subject overlap, score calibration and dataset shift affect interpretation.', 'For spoofing countermeasures, EER alone does not represent tandem ASV system costs.'] },
+    { title: 'Where EER is used', icon: '📍', points: ['Speaker verification: compare genuine-speaker and impostor trials.', 'Face recognition: evaluate one-to-one verification score distributions.', 'Signature verification: compare genuine and skilled/random forgery trials.', 'Presentation-attack and audio deepfake detection: measure class-separation performance, alongside application-specific metrics.'] },
+    { title: 'Related metrics: choose by the task', icon: '📊', points: ['ROC: TAR versus FAR across thresholds; AUC summarizes discrimination.', 'DET: FRR versus FAR, often on normal-deviate axes.', 'TAR@FAR=0.1%: useful when false accepts are costly.', 'minDCF: minimum weighted decision cost given priors and error costs.', 't-DCF: assesses spoofing countermeasures jointly with speaker verification.'] },
+    { title: 'Reference: biometric evaluation', icon: '📚', text: 'NIST Face Recognition Vendor Test (FRVT/FRTE) reports verification operating points, including false-match and false-non-match trade-offs. Reference: https://pages.nist.gov/frvt/' },
+    { title: 'Reference: speaker verification', icon: '📚', text: 'NIST Speaker Recognition Evaluation (SRE) uses detection error trade-offs and decision cost functions. Reference: https://www.nist.gov/itl/iad/mig/speaker-recognition' },
+    { title: 'Reference: anti-spoofing', icon: '📚', text: 'ASVspoof evaluation protocols report EER and tandem detection cost function (t-DCF) for spoofing countermeasures. Reference: https://www.asvspoof.org/' }
+  ];
+}
 function engineeringConceptSlides(p, text, figures) {
   const slides = [];
   const asText = x => Array.isArray(x) ? x.map(v => typeof v === 'string' ? v : v?.text || '').filter(Boolean) : [];
@@ -533,7 +547,7 @@ function build() {
     if (dk.storyKey !== key) { dk.story = RR.story(it, sum, dk.fig, allPapers(), dk.text || null); dk.storyKey = key; }
     body = dk.story.slides;
   } else {
-    body = (sum.slides || []).map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
+    body = [...(sum.slides || []), ...foundationalConceptSlides(it)].map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
     if (isPaper && !body.some(s => s.arch)) body.unshift({ arch: true, icon: '🏗️', title: 'Architecture', points: [] });
     if (isPaper) { const i = body.findIndex(s => s.arch); body.splice(0, 0, ...body.splice(i, 1)); }
   }
