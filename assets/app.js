@@ -250,7 +250,7 @@ function list() {
   switch (S.tab) {
     case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort(discoveryCompare)); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
-    case 'concept': return [...(S.paperConcepts || []), ...S.concepts].filter(inD);
+    case 'concept': return [...(S.paperConcepts || []), ...S.concepts, ...S.ideas, ...S.seedIdeas].filter(inD);
     case 'saved': return Object.values(S.profile.saved).filter(inD);
     default: {
       const sc = [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...(S.paperConcepts || []), ...S.concepts].filter(inD).map(x => ({ x, ...score(x) })).sort((a, b) => b.s - a.s);
@@ -275,6 +275,9 @@ function heroHTML(it) {
       ${RR.settings.hero === 'figure' ? '<div class="ph-fig">◌ fetching architecture figure…</div>' : ''}</div>`;
   }
   const steps = (it.slides || []).slice(0, 4).map(x => x.title).filter(Boolean);
+  const figCache = it.sourcePaperId ? RR.cache.get('concept-fig-v1:' + it.sourcePaperId, 24 * 14) : null;
+  const visual = figCache?.arch || figCache?.figs?.[0];
+  if (visual?.src || visual?.srcs?.length) return `<div class="hero rm concept-visual" style="--g1:${d.grad[0]};--g2:${d.grad[1]}"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(visual.src || visual.srcs[0])}" alt="Source-paper concept figure"><span class="rm-kind">Research concept · source figure</span></div>`;
   return `<div class="hero rm" style="--g1:${d.grad[0]};--g2:${d.grad[1]}">
     <span class="rm-kind">${esc(KIND[it.type] || it.type)} · ${esc(d.label)}</span>
     <ol>${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>`;
@@ -304,7 +307,7 @@ function render() {
   if (S.tab === 'deadline') return renderDeadlines();
   if (S.tab === 'sota') return renderSota();
   if (S.tab === 'venue') return renderVenueTab();
-  if (S.tab === 'idea') return renderIdeas();
+  if (S.tab === 'idea') { S.tab = 'concept'; return render(); }
   S.view = list(); S.shown = 0;
   if (!S.view.length) { feed.innerHTML = `<div class="empty">${S.tab === 'saved' ? 'Nothing saved yet — tap ☆ on any paper.' : 'Loading…'}</div>`; return; }
   feed.innerHTML = ''; feed.scrollTop = 0; more();
@@ -427,6 +430,21 @@ function openDeck(it, push = true) {
   build();
   show();
   if (it.type === 'paper' && !cached) enrich(it, dk);
+  if (it.type === 'concept' && it.sourcePaperId) enrichConceptFigures(it, dk);
+}
+async function enrichConceptFigures(it, dk) {
+  const paper = findItem(it.sourcePaperId);
+  if (!paper) return;
+  const cached = RR.cache.get('concept-fig-v1:' + paper.id, 24 * 14);
+  if (cached?.figs?.length) { dk.fig = cached; build(); show(); return; }
+  try {
+    const fig = await RR.figures(paper);
+    if (S.deck !== dk || !fig?.figs?.length) return;
+    dk.fig = fig;
+    RR.cache.set('concept-fig-v1:' + paper.id, fig);
+    build();
+    if (dk.i === 0) show();
+  } catch (e) {}
 }
 async function enrich(it, dk) {
   // Keep the visible slide stable while new information becomes available.
@@ -507,7 +525,16 @@ function build() {
     if (isPaper && !body.some(s => s.arch)) body.unshift({ arch: true, icon: '🏗️', title: 'Architecture', points: [] });
     if (isPaper) { const i = body.findIndex(s => s.arch); body.splice(0, 0, ...body.splice(i, 1)); }
   }
-  const slides = [cover, ...body];
+  let slides = [cover, ...body];
+  if (it.type === 'concept' && it.sourcePaperId && dk.fig?.figs?.length) {
+    const figures = dk.fig.figs.filter(x => x && (x.src || x.srcs?.length)).slice(0, 12);
+    const arch = dk.fig.arch && figures.find(x => x.n === dk.fig.arch.n);
+    slides = [
+      { cover: true, title: it.title, text: it.inshort, visualFig: arch || figures[0] },
+      ...figures.map((fig, index) => ({ type: 'figfull', fig, kicker: index === 0 ? 'Concept · original research figure' : 'Research figure ' + fig.n, note: fig.caption || '' })),
+      ...body
+    ];
+  }
   if (isPaper && dk.fig?.figs?.length) {
     // Visual-first discovery: show a browsable figure overview immediately
     // after the cover, while preserving every detailed story slide.
@@ -553,7 +580,7 @@ function slideHTML(s, i, n) {
       ${it.type === 'paper' ? `<div class="cover-venue"><b>${esc(venueYear(it) || 'Preprint')}</b>${it.tier && it.tier !== 'Pre' ? ` · ${esc(RR_TIER_LABEL[it.tier])}` : ''} ${access(it)}</div>` : ''}
       <h3>${esc(s.title)}</h3>
       ${it.type === 'paper' ? `<p class="cover-auth">${esc(it.authors || '')}</p>${insts.length ? `<p class="cover-inst">🏛 ${insts.map(esc).join(' · ')}</p>` : ''}<p class="hint">${esc(pubLine(it))}${it.cites ? ' · ' + it.cites + ' citations' : ''}</p>` : ''}
-      ${t ? figHTML(t, 'Figure') : ''}
+      ${s.visualFig ? figHTML(s.visualFig, 'Source figure') : t ? figHTML(t, 'Figure') : ''}
       <p>${esc(s.text)}</p>
       ${it.type === 'paper' ? readState(dk) : ''}
       ${dk.sum.by ? `<p class="hint small">Summary: ${esc(dk.sum.by)}</p>` : ''}</div>`;
@@ -974,7 +1001,7 @@ function onSettingsClick(e) {
 }
 
 // ---------------------------------------------------------------- wiring
-function setTab(t) { S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); render(); }
+function setTab(t) { if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); render(); }
 function renderChips() {
   $('#domainChips').innerHTML = `<button class="chip ${!S.domain ? 'on' : ''}" data-dom="">All</button>` + Object.entries(D).map(([k, d]) => `<button class="chip ${S.domain === k ? 'on' : ''}" data-dom="${k}">${esc(d.label)}</button>`).join('');
 }
