@@ -26,10 +26,17 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
     private var restored = false
+    private var lastWritten: String? = null
+    private fun backupFolder(): DocumentFile? {
+        val uri = prefs.getString("folder", null)?.let(Uri::parse) ?: return null
+        val root = DocumentFile.fromTreeUri(this, uri) ?: return null
+        return root.findFile("PaperInShot") ?: root.createDirectory("PaperInShot")
+    }
     private val selectFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             prefs.edit().putString("folder", uri.toString()).apply()
+            lastWritten = null
             web.evaluateJavascript("window.PaperInShotBackup && window.PaperInShotBackup.sync()", null)
         }
     }
@@ -50,15 +57,19 @@ class MainActivity : ComponentActivity() {
                     val data = safe.toString()
                     val local = File(filesDir, "paperinshot-backup.json")
                     local.writeText(data)
-                    val uri = prefs.getString("folder", null)?.let(Uri::parse) ?: return@execute
-                    val folder = DocumentFile.fromTreeUri(this@MainActivity, uri) ?: return@execute
+                    val folder = backupFolder() ?: return@execute
+                    if (lastWritten == data) return@execute
                     val document = folder.findFile("paperinshot-backup.json")
                         ?: folder.createFile("application/json", "paperinshot-backup.json")
                         ?: return@execute
-                    contentResolver.openOutputStream(document.uri, "wt")?.use { it.write(data.toByteArray(Charsets.UTF_8)) }
+                    contentResolver.openOutputStream(document.uri, "wt")?.use {
+                        it.write(data.toByteArray(Charsets.UTF_8))
+                        lastWritten = data
+                    }
                 } catch (_: Exception) { }
             }
         }
+        @JavascriptInterface fun isBackupConfigured(): Boolean = prefs.contains("folder")
         @JavascriptInterface fun selectBackupFolder() {
             runOnUiThread { selectFolder.launch(null) }
         }
@@ -90,7 +101,7 @@ class MainActivity : ComponentActivity() {
                     executor.execute {
                         val backup = try {
                             val uri = prefs.getString("folder", null)?.let(Uri::parse)
-                            val doc = uri?.let { DocumentFile.fromTreeUri(this@MainActivity, it) }?.findFile("paperinshot-backup.json")
+                            val doc = if (uri != null) backupFolder()?.findFile("paperinshot-backup.json") else null
                             if (doc != null) contentResolver.openInputStream(doc.uri)?.bufferedReader()?.use { it.readText() }
                             else File(filesDir, "paperinshot-backup.json").takeIf { it.exists() }?.readText()
                         } catch (_: Exception) { null }
@@ -106,12 +117,19 @@ class MainActivity : ComponentActivity() {
                     if(window.PaperInShotBackup)return;
                     const snapshot=()=>{let x={};for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i);if(k.startsWith('rr_')||k.startsWith('deck-')||k.startsWith('concept-'))x[k]=localStorage.getItem(k)}return JSON.stringify(x)};
                     window.PaperInShotBackup={sync:()=>PaperInShotNative.saveSnapshot(snapshot()),chooseFolder:()=>PaperInShotNative.selectBackupFolder()};
-                    const b=document.createElement('button');b.textContent='Backup to SD card';b.setAttribute('aria-label','Choose SD card backup folder');b.style.cssText='position:fixed;right:12px;bottom:16px;z-index:99999;background:#19345a;color:white;border:1px solid #7b9aca;border-radius:20px;padding:10px 14px;font-size:12px';b.onclick=()=>window.PaperInShotBackup.chooseFolder();document.body.appendChild(b);
+                    const b=document.createElement('button');b.textContent='Set backup folder';b.setAttribute('aria-label','Choose SD card backup folder');b.style.cssText='position:fixed;right:12px;bottom:16px;z-index:99999;background:#19345a;color:white;border:1px solid #7b9aca;border-radius:20px;padding:10px 14px;font-size:12px';b.onclick=()=>window.PaperInShotBackup.chooseFolder();if(!PaperInShotNative.isBackupConfigured())document.body.appendChild(b);
+                    window.addEventListener('online',()=>window.PaperInShotBackup.sync());
+                    window.addEventListener('visibilitychange',()=>{if(!document.hidden)window.PaperInShotBackup.sync()});
+                    window.addEventListener('storage',()=>window.PaperInShotBackup.sync());
                     window.PaperInShotBackup.sync();setInterval(()=>window.PaperInShotBackup.sync(),15000);
                 })()""", null)
             }
         }
         web.loadUrl(site)
+    }
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.PaperInShotBackup?.sync()", null)
     }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
