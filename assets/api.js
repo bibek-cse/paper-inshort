@@ -272,6 +272,56 @@ RR.crossref = async (query, domain, { months = 8, rows = 80 } = {}) => {
   }).filter(x => x.title && (!kw || kw.test(x.title + ' ' + x.abstract)));
 };
 
+// Independent fallback catalogs. Each is optional; CORS/rate limits may vary by provider.
+const fallbackPaper = (x, source, domain) => {
+  const title = RR.tex(x.title || ''), abstract = RR.tex(x.abstract || '');
+  const venue = x.venue || '', cls = RR.classifyVenue(venue);
+  const doi = (x.doi || '').replace(/^https?:\\/\\/doi.org\\//i, '');
+  return RR.fixDate({ id: doi ? 'doi:' + doi : source.toLowerCase().replace(/\\W/g, '') + ':' + x.id,
+    type: 'paper', src: source, domain: domain || RR.guessDomain(title + ' ' + abstract),
+    title, abstract, date: x.date || '', year: (x.date || '').slice(0, 4),
+    authors: x.authors || '', firstAuthor: '', nAuthors: 0, insts: [],
+    venue, tier: cls.tier, venueShort: cls.short, cites: x.cites || 0,
+    doi, url: doi ? 'https://doi.org/' + doi : x.url || '', pdf: x.pdf || '',
+    oa: !!x.pdf, arxiv: '', fresh: true });
+};
+RR.semanticSearch = async (q, domain) => {
+  const url = 'https://api.semanticscholar.org/graph/v1/paper/search?' + new URLSearchParams({
+    query: q.replace(/"[^"]*"|\\bOR\\b/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180),
+    limit: 50, fields: 'title,abstract,venue,publicationDate,year,authors,externalIds,openAccessPdf,citationCount,url'
+  });
+  const j = await RR.json(url, {}, 12000);
+  return (j.data || []).map(w => fallbackPaper({
+    id: w.paperId, title: w.title, abstract: w.abstract, venue: w.venue,
+    date: w.publicationDate || String(w.year || ''), authors: (w.authors || []).map(a => a.name).join(', '),
+    doi: w.externalIds?.DOI, pdf: w.openAccessPdf?.url, url: w.url, cites: w.citationCount
+  }, 'Semantic Scholar', domain));
+};
+RR.europePmcSearch = async (q, domain) => {
+  const term = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 7).join(' OR ');
+  const url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?' + new URLSearchParams({
+    query: '(' + term + ') AND FIRST_PDATE:[2020-01-01 TO *]', format: 'json', pageSize: 60, sort: 'FIRST_PDATE_D desc'
+  });
+  const j = await RR.json(url, {}, 12000);
+  return (j.resultList?.result || []).map(w => fallbackPaper({
+    id: w.id, title: w.title, abstract: w.abstractText, venue: w.journalTitle,
+    date: w.firstPublicationDate || '', authors: w.authorString,
+    doi: w.doi, url: w.doi ? 'https://doi.org/' + w.doi : 'https://europepmc.org/article/' + w.source + '/' + w.id
+  }, 'Europe PMC', domain));
+};
+RR.dblpSearch = async (q, domain) => {
+  const term = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 6).join(' ');
+  const url = 'https://dblp.org/search/publ/api?' + new URLSearchParams({q: term, h: 100, format: 'json'});
+  const j = await RR.json(url, {}, 12000);
+  return (j.result?.hits?.hit || []).map(h => {
+    const w = h.info || {};
+    const authors = w.authors?.author;
+    return fallbackPaper({ id: h['@id'], title: w.title, venue: w.venue,
+      date: String(w.year || ''), doi: w.doi, url: w.url,
+      authors: (Array.isArray(authors) ? authors : authors ? [authors] : []).map(a => typeof a === 'string' ? a : a.text || '').join(', ')
+    }, 'DBLP', domain);
+  });
+};
 /* Collect papers for one query: OpenAlex (+ Crossref IEEE/ACM). On a campus network, more pages and paywalled
    papers without abstracts are included, because you can open them directly. */
 async function collect(q, domain, months = 24) {
@@ -292,6 +342,13 @@ async function collect(q, domain, months = 24) {
     if (top.length >= (campus ? 220 : 160) || raw.length < 100) break;
   }
   (await xr).forEach(add);
+  // Diversify sources without overwhelming public APIs: use fallbacks when primary coverage is thin.
+  if (top.length < 30) {
+    const alternatives = await Promise.allSettled([
+      RR.semanticSearch(q, domain), RR.europePmcSearch(q, domain), RR.dblpSearch(q, domain)
+    ]);
+    alternatives.forEach(r => { if (r.status === 'fulfilled') r.value.forEach(add); });
+  }
   if (top.length < 10) {   // thin recent window → add the most-cited top-venue papers
     try { (await RR.searchWorks({ query: q, months: 60, sort: 'cited_by_count:desc' })).forEach(w => { const p = RR.normalizeWork(w, domain); if (p.tier !== 'Pre') add(p); }); } catch (e) {}
   }
