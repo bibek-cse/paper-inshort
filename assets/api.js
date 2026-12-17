@@ -101,10 +101,35 @@ RR.cache = {
 
 // ------------------------------------------------------------------ fetch with timeout + in-flight de-duplication
 const inflight = new Map();
+/* Per-host circuit breaker: a host that rate-limits (429), blocks (403), errors (5xx) or fails CORS is skipped
+   for a few minutes instead of being hit again by every domain. Survives reloads within the session. */
+const DOWN_KEY = 'rr_down_v1';
+const down = (() => { try { return JSON.parse(sessionStorage.getItem(DOWN_KEY)) || {}; } catch (e) { return {}; } })();
+const hostOf = u => { try { return new URL(u, location.href).host; } catch (e) { return ''; } };
+function markDown(host, mins) {
+  if (!host || host === location.host) return;
+  down[host] = Date.now() + mins * 6e4;
+  try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch (e) {}
+}
+RR.hostDown = u => (down[hostOf(u)] || 0) > Date.now();
+RR.netOk = false;   // becomes true after the first successful third-party response
 async function fetchT(url, opts = {}, ms = 20000) {
+  const host = hostOf(url);
+  if (RR.hostDown(url)) throw new Error('skipped (temporarily unavailable): ' + host);
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
-  try { const r = await fetch(url, { ...opts, signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(r.status + ' ' + url); return r; }
-  finally { clearTimeout(t); }
+  try {
+    const r = await fetch(url, { ...opts, signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) {
+      if (r.status === 429) markDown(host, Math.min(15, Math.max(2, (+r.headers.get('retry-after') || 0) / 60 || 5)));
+      else if (r.status === 403 || r.status >= 500) markDown(host, 5);
+      throw new Error(r.status + ' ' + url);
+    }
+    if (host !== location.host) RR.netOk = true;
+    return r;
+  } catch (e) {
+    if (e.name === 'TypeError') markDown(host, 5);   // network/CORS failure (timeouts are not counted)
+    throw e;
+  } finally { clearTimeout(t); }
 }
 function once(key, fn) { if (inflight.has(key)) return inflight.get(key); const p = fn().finally(() => inflight.delete(key)); inflight.set(key, p); return p; }
 RR.json = (u, o = {}, ms) => o.method ? fetchT(u, o, ms).then(r => r.json()) : once('j' + u, () => fetchT(u, o, ms).then(r => r.json()));
@@ -276,8 +301,8 @@ RR.crossref = async (query, domain, { months = 8, rows = 80 } = {}) => {
 const fallbackPaper = (x, source, domain) => {
   const title = RR.tex(x.title || ''), abstract = RR.tex(x.abstract || '');
   const venue = x.venue || '', cls = RR.classifyVenue(venue);
-  const doi = (x.doi || '').replace(/^https?:\\/\\/doi.org\\//i, '');
-  return RR.fixDate({ id: doi ? 'doi:' + doi : source.toLowerCase().replace(/\\W/g, '') + ':' + x.id,
+  const doi = (x.doi || '').replace(/^https?:\/\/doi.org\//i, '');
+  return RR.fixDate({ id: doi ? 'doi:' + doi : source.toLowerCase().replace(/\W/g, '') + ':' + x.id,
     type: 'paper', src: source, domain: domain || RR.guessDomain(title + ' ' + abstract),
     title, abstract, date: x.date || '', year: (x.date || '').slice(0, 4),
     authors: x.authors || '', firstAuthor: '', nAuthors: 0, insts: [],
@@ -287,7 +312,7 @@ const fallbackPaper = (x, source, domain) => {
 };
 RR.semanticSearch = async (q, domain) => {
   const url = 'https://api.semanticscholar.org/graph/v1/paper/search?' + new URLSearchParams({
-    query: q.replace(/"[^"]*"|\\bOR\\b/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 180),
+    query: q.replace(/"[^"]*"|\bOR\b/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180),
     limit: 50, fields: 'title,abstract,venue,publicationDate,year,authors,externalIds,openAccessPdf,citationCount,url'
   });
   const j = await RR.json(url, {}, 12000);
@@ -298,7 +323,7 @@ RR.semanticSearch = async (q, domain) => {
   }, 'Semantic Scholar', domain));
 };
 RR.europePmcSearch = async (q, domain) => {
-  const term = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 7).join(' OR ');
+  const term = q.replace(/"[^"]*"|\bOR\b/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 7).join(' OR ');
   const url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?' + new URLSearchParams({
     query: '(' + term + ') AND FIRST_PDATE:[2020-01-01 TO *]', format: 'json', pageSize: 60, sort: 'FIRST_PDATE_D desc'
   });
@@ -312,7 +337,7 @@ RR.europePmcSearch = async (q, domain) => {
 RR.arxivSearch = async (q, domain) => {
   // Public arXiv Atom API. Browser CORS availability is provider-controlled;
   // failure is isolated and other free providers remain usable.
-  const terms = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 5);
+  const terms = q.replace(/"[^"]*"|\bOR\b/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 5);
   const search = terms.map(w => 'all:' + w.replace(/[^a-zA-Z0-9_-]/g, '')).filter(x => x.length > 4).join('+OR+');
   const url = 'https://export.arxiv.org/api/query?search_query=' + search + '&start=0&max_results=70&sortBy=submittedDate&sortOrder=descending';
   const xml = await RR.text(url, {}, 14000);
@@ -322,25 +347,12 @@ RR.arxivSearch = async (q, domain) => {
     const val = tag => e.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
     const link = val('id'), id = link.split('/').pop();
     const authors = [...e.getElementsByTagName('author')].map(a => a.getElementsByTagName('name')[0]?.textContent || '').join(', ');
-    return fallbackPaper({id, title: val('title').replace(/\\s+/g, ' '),
-      abstract: val('summary').replace(/\\s+/g, ' '), date: val('published').slice(0, 10),
+    return fallbackPaper({id, title: val('title').replace(/\s+/g, ' '),
+      abstract: val('summary').replace(/\s+/g, ' '), date: val('published').slice(0, 10),
       authors, venue: 'arXiv', url: link, pdf: 'https://arxiv.org/pdf/' + id}, 'arXiv', domain);
   });
 };
 RR.googleScholarUrl = query => 'https://scholar.google.com/scholar?' + new URLSearchParams({q: query});
-RR.dblpSearch = async (q, domain) => {
-  const term = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 6).join(' ');
-  const url = 'https://dblp.org/search/publ/api?' + new URLSearchParams({q: term, h: 100, format: 'json'});
-  const j = await RR.json(url, {}, 12000);
-  return (j.result?.hits?.hit || []).map(h => {
-    const w = h.info || {};
-    const authors = w.authors?.author;
-    return fallbackPaper({ id: h['@id'], title: w.title, venue: w.venue,
-      date: String(w.year || ''), doi: w.doi, url: w.url,
-      authors: (Array.isArray(authors) ? authors : authors ? [authors] : []).map(a => typeof a === 'string' ? a : a.text || '').join(', ')
-    }, 'DBLP', domain);
-  });
-};
 /* Collect papers for one query: OpenAlex (+ Crossref IEEE/ACM). On a campus network, more pages and paywalled
    papers without abstracts are included, because you can open them directly. */
 async function collect(q, domain, months = 24) {
@@ -364,7 +376,7 @@ async function collect(q, domain, months = 24) {
   // Diversify sources without overwhelming public APIs: use fallbacks when primary coverage is thin.
   if (top.length < 8) {
     const alternatives = await Promise.allSettled([
-      RR.semanticSearch(q, domain), RR.europePmcSearch(q, domain), RR.dblpSearch(q, domain), RR.arxivSearch(q, domain)
+      RR.europePmcSearch(q, domain), RR.arxivSearch(q, domain), RR.semanticSearch(q, domain)
     ]);
     alternatives.forEach(r => { if (r.status === 'fulfilled') r.value.forEach(add); });
   }

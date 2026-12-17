@@ -7,6 +7,15 @@
 /* PaperInShot UI — live, client-side, no build step, no inline scripts (CSP-safe). Data layer: api.js */
 (() => {
 'use strict';
+// Safety net: if a script failed to load or parse, say so instead of hanging on "connecting…".
+const fatal = msg => {
+  const st = document.getElementById('statusText'), f = document.getElementById('feed');
+  if (st) { st.textContent = 'app failed to start'; st.parentElement.className = 'status off'; }
+  if (f) f.innerHTML = '<div class="empty"><p><b>PaperInShot could not start.</b></p><p>' + String(msg).replace(/[&<>]/g, '') +
+    '</p><p>Please reload the page. If this keeps happening, clear the site data and try again.</p></div>';
+};
+if (!window.RR || !window.RR.DOMAINS) { fatal('A required script (api.js) did not load.'); return; }
+window.addEventListener('error', e => { if (!document.querySelector('#feed .reel')) fatal(e.message || 'Script error'); });
 const RR = window.RR, D = RR.DOMAINS, safe = RR.safeUrl;
 const KIND = { paper: 'Paper', idea: 'Research idea', concept: 'Concept, made easy' };
 const STOP = new Set('the and for with from that this into using based towards toward via over under are our their its than then them these those such can not but has have had was were been being what when where which while who will would could should may might also more most less very much many any each other some only same new novel approach method methods paper propose proposed show results model models data dataset learning deep neural network networks task tasks study analysis framework'.split(' '));
@@ -121,7 +130,7 @@ async function sync(force = false, background = false) {
   let succeeded = 0, failed = 0, cursor = 0, lastPaint = 0;
   const paint = (final = false) => {
     const count = allPapers().length;
-    status(`${RR.campus.on ? '🎓 campus · ' : ''}connected · ${count} papers · loading ${succeeded + failed}/${want.length}`, 'busy');
+    status(`${RR.campus.on ? '🎓 campus · ' : ''}${count} papers · loading ${succeeded + failed}/${want.length}…`, 'busy');
     if (S.deck || !['foryou', 'paper'].includes(S.tab)) return;
     const now = Date.now();
     if (!final && now - lastPaint < 300) return;
@@ -142,18 +151,16 @@ async function sync(force = false, background = false) {
     while (S.shown < target && S.shown < S.view.length) more();
     feed.scrollTop = oldScroll;
   };
-  const outcomes = [];
   const worker = async () => {
     while (cursor < want.length) {
       const d = want[cursor++];
-      try { await loadDomain(d, force); succeeded++; outcomes.push(true); }
-      catch (e) { failed++; outcomes.push(false); }
+      try { await loadDomain(d, force); succeeded++; }
+      catch (e) { failed++; }
       paint();
     }
   };
   await Promise.all(Array.from({length: Math.min(2, want.length)}, worker));
   paint(true);
-  const res = outcomes;
   const ints = topInterests(2);
   if (ints.length) S.interest = (await Promise.allSettled(ints.map(q => RR.queryPapers(q)))).flatMap(r => r.status === 'fulfilled' ? r.value.slice(0, 12) : []);
   // LinkedIn-style freshness: anything not seen before is "new" and floats to the top
@@ -161,7 +168,7 @@ async function sync(force = false, background = false) {
   all.forEach(p => { if (!firstVisit && !S.seen.has(p.id)) { p.isNew = true; fresh++; } });
   refreshPaperConcepts();
   S.lastSync = Date.now();
-  refreshStatus(res.some(Boolean) || all.length > 0);
+  refreshStatus(all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
   else if (!S.deck && !['foryou', 'paper'].includes(S.tab)) render();
   all.forEach(p => S.seen.add(p.id));
@@ -175,7 +182,10 @@ function showNewPill() {
   b.textContent = `↑ ${S.pendingNew} new paper${S.pendingNew === 1 ? '' : 's'}`;
 }
 function refreshStatus(ok = true) {
-  if (!ok) return status(navigator.onLine ? 'internet connected · no papers retrieved yet' : 'network unavailable · showing saved papers', navigator.onLine ? 'ok' : 'off');
+  const n = allPapers().length;
+  if (!navigator.onLine) return status(`offline · ${n} saved papers`, 'off');
+  if (!RR.netOk) return status(n ? `paper sources busy · showing ${n} saved papers · tap ⟳` : 'could not reach paper sources · tap ⟳ to retry', 'off');
+  if (!ok) return status('connected · no papers retrieved yet · tap ⟳', 'ok');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
 }
 function allPapers() {
@@ -285,7 +295,7 @@ const feedVisit = (() => {
 function venuePriority(it) {
   if (it.type !== 'paper') return 0;
   const venue = [it.venueShort, it.venue].filter(Boolean).join(' ').toUpperCase();
-  const elite = /\\b(CVPR|ICLR|IJCAI|ICCV|NeurIPS|ICML|AAAI|ECCV|ACL|EMNLP|SIGGRAPH|ACM MM|ACMMM|TPAMI|T-PAMI|JMLR|TMLR)\\b/i.test(venue);
+  const elite = /\b(CVPR|ICLR|IJCAI|ICCV|NeurIPS|ICML|AAAI|ECCV|ACL|EMNLP|SIGGRAPH|ACM MM|ACMMM|TPAMI|T-PAMI|JMLR|TMLR)\b/i.test(venue);
   const tier = String(it.tier || '').toUpperCase();
   return elite || /^(A\\*|A-STAR|A\\+)$/.test(tier) ? 2 : /^(A|Q1)$/.test(tier) ? 1 : 0;
 }
