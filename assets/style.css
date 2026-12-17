@@ -458,3 +458,22 @@ a.cite{color:var(--accent2);text-decoration:underline;text-decoration-thickness:
 .concept-visual{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#111824;min-height:210px}
 .concept-visual img{display:block;max-width:100%;width:100%;height:100%;max-height:340px;object-fit:contain;background:#f7f8fb}
 .concept-visual .rm-kind{position:absolute;left:12px;bottom:12px;background:rgba(10,15,24,.85);color:white;border-radius:10px;padding:7px 10px;backdrop-filter:blur(8px)}
+
+/* Concepts use a variable-height visual knowledge grid, not full-screen paper reels. */
+.feed.concept-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:12px;padding:14px 12px 30px;scroll-snap-type:none}
+.concept-grid .concept-tile{height:auto;min-width:0;padding:0;display:block;scroll-snap-align:none}
+.concept-grid .concept-card{height:auto;max-width:none;border-radius:17px;overflow:hidden;display:block}
+.concept-artwrap{min-height:110px;max-height:360px;overflow:hidden;cursor:pointer;background:linear-gradient(135deg,var(--g1),var(--g2));padding:10px;display:flex;align-items:center;justify-content:center}
+.concept-art{width:100%;max-height:320px;object-fit:contain;background:#f8fafc;border-radius:8px}
+.concept-diagram{width:100%;display:flex;flex-direction:column;align-items:center;gap:3px}
+.concept-node{font-size:11px;line-height:1.3;color:#fff;background:rgba(10,18,33,.68);padding:7px;border:1px solid rgba(255,255,255,.22);border-radius:9px;width:100%;overflow-wrap:anywhere}
+.concept-node span{font-weight:900;margin-right:6px;opacity:.8}
+.concept-arrow{font-size:13px;color:#fff;line-height:1}
+.concept-symbol{font-size:clamp(19px,4vw,32px);font-weight:900;color:#fff;text-align:center;overflow-wrap:anywhere;padding:24px 8px}
+.concept-caption{padding:12px;cursor:pointer}
+.concept-caption h2{font-size:14px;line-height:1.28;margin:6px 0 7px;overflow-wrap:anywhere}
+.concept-caption p{font-size:12px;line-height:1.4;opacity:.8;margin:0 0 9px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.concept-kicker{font-size:10px;font-weight:800;letter-spacing:.4px;opacity:.72;text-transform:uppercase}
+.concept-open{font-size:11px;font-weight:800;color:var(--accent,#8bb6ff)}
+@media(min-width:750px){.feed.concept-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1150px;margin:auto;left:0;right:0;gap:16px}.concept-caption h2{font-size:16px}}
+@media(max-width:370px){.feed.concept-grid{gap:8px;padding:8px}.concept-caption{padding:9px}.concept-caption h2{font-size:12px}}
