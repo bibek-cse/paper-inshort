@@ -161,8 +161,46 @@ function paperConcepts() {
   }
   return out;
 }
+function engineeringConceptSlides(p, text, figures) {
+  const slides = [];
+  const asText = x => Array.isArray(x) ? x.map(v => typeof v === 'string' ? v : v?.text || '').filter(Boolean) : [];
+  if (text?.problem?.length) slides.push({ title: 'Engineering problem and constraints', icon: '🎯', points: asText(text.problem) });
+  if (text?.contrib?.length) slides.push({ title: 'Why this approach? Contributions', icon: '💡', points: asText(text.contrib) });
+  if (figures?.arch) slides.push({ title: 'Original architecture · full figure', icon: '🏗️',
+    text: 'Figure ' + figures.arch.n + ': ' + (figures.arch.caption || '') });
+  if (figures?.method) slides.push({ title: 'Method design decisions', icon: '⚙️',
+    text: typeof figures.method === 'string' ? figures.method : '' });
+  if (figures?.tables?.length) slides.push({ title: 'Ablations and design evidence', icon: '📊',
+    points: figures.tables.filter(t => /ablation|component|comparison|parameter|variant/i.test(t.caption || '')).slice(0, 5).map(t => 'Table ' + t.n + ': ' + t.caption) });
+  if (text?.limitations || figures?.limitations) slides.push({ title: 'Failure modes and limitations', icon: '⚠️',
+    text: text?.limitations || figures?.limitations });
+  slides.push({ title: 'Engineering questions to investigate', icon: '🔍', points: [
+    'Which component is necessary, and what does the ablation evidence show?',
+    'What accuracy, computation, memory or latency trade-offs are reported?',
+    'Which assumptions fail under distribution shift or unseen data?',
+    'Which alternatives are evaluated, and which comparisons remain open?'
+  ] });
+  return slides;
+}
+function updatePaperConcept(p, text, figures) {
+  if (!p || !text && !figures) return;
+  const id = 'concept-paper-' + String(p.id).replace(/[^a-z0-9_-]/gi, '-');
+  const extra = engineeringConceptSlides(p, text, figures);
+  const saved = RR.cache.get('engineering-concept-v1:' + p.id, 24 * 14) || [];
+  const slides = extra.length > saved.length ? extra : saved;
+  if (extra.length > saved.length) RR.cache.set('engineering-concept-v1:' + p.id, extra);
+  const concept = (S.paperConcepts || []).find(c => c.id === id);
+  if (concept) {
+    concept.slides = [...concept.slides.filter(x => !x.engineering), ...slides.map(x => ({ ...x, engineering: true }))];
+    concept.authors = 'Paper-grounded engineering concept';
+  }
+}
 function refreshPaperConcepts() {
   S.paperConcepts = paperConcepts();
+  allPapers().forEach(p => {
+    const cached = RR.cache.get('engineering-concept-v1:' + p.id, 24 * 14);
+    if (cached?.length) updatePaperConcept(p, null, null);
+  });
 }
 const findItem = id => S.extra[id] || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...(S.paperConcepts || []), ...Object.values(S.profile.saved)].find(x => x.id === id);
 
@@ -424,11 +462,13 @@ async function enrich(it, dk) {
   const textP = RR.paperText(it).catch(() => null).then(t => {
     if (S.deck !== dk) return;
     dk.text = t;
+    updatePaperConcept(it, dk.text, dk.fig);
     refresh();
   });
   const figureP = figP.then(fig => {
     if (S.deck !== dk) return;
     dk.fig = fig;
+    updatePaperConcept(it, dk.text, dk.fig);
     refresh();
     if (!fig) return;
     // Cropping is optional and must not delay slide availability.
