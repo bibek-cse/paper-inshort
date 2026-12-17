@@ -131,10 +131,26 @@ function allPapers() {
 const findItem = id => S.extra[id] || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...Object.values(S.profile.saved)].find(x => x.id === id);
 
 // ---------------------------------------------------------------- feed
+// Rotate discovery order once per page visit, without randomizing saved items.
+const FEED_VISIT_KEY = 'rr:feed-visit';
+const feedVisit = (() => {
+  try {
+    const n = (Number(localStorage.getItem(FEED_VISIT_KEY)) || 0) + 1;
+    localStorage.setItem(FEED_VISIT_KEY, String(n % 1000000));
+    return n;
+  } catch (e) { return Math.floor(Date.now() / 60000); }
+})();
+function rotateDiscovery(items) {
+  if (items.length < 2) return items;
+  // Keep high-ranked papers prominent, but vary which one appears first.
+  const windowSize = Math.min(items.length, 12);
+  const shift = feedVisit % windowSize;
+  return [...items.slice(shift, windowSize), ...items.slice(0, shift), ...items.slice(windowSize)];
+}
 function list() {
   const inD = x => !S.domain || x.domain === S.domain;
   switch (S.tab) {
-    case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return (ps.length ? ps : S.classics.filter(inD)).slice().sort((a, b) => (!!b.isNew - !!a.isNew) || (b.date || '').localeCompare(a.date || '')); }
+    case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort((a, b) => (!!b.isNew - !!a.isNew) || (b.date || '').localeCompare(a.date || ''))); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
     case 'concept': return S.concepts.filter(inD);
     case 'saved': return Object.values(S.profile.saved).filter(inD);
@@ -143,7 +159,7 @@ function list() {
       const b = { paper: [], idea: [], concept: [] }; sc.forEach(o => (b[o.x.type] || b.paper).push(o));
       const order = ['paper', 'paper', 'paper', 'idea', 'paper', 'paper', 'concept'], out = [];
       for (let k = 0; out.length < sc.length && k < sc.length * 8; k++) { const q = b[order[k % order.length]]; if (q.length) out.push(q.shift()); }
-      return out;
+      return rotateDiscovery(out);
     }
   }
 }
