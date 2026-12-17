@@ -581,7 +581,7 @@ function build() {
 function closeDeck(pop = true) { $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; if (pop && location.hash.startsWith('#/r/')) history.back(); }
 function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
-const flow = a => a?.length ? `<div class="flow">${a.map((f, k) => (k ? '<div class="arrow">↓</div>' : '') + `<div>${rich(f)}</div>`).join('')}</div>` : '';
+const flow = a => a?.length ? `<div class="flow flow-horizontal">${a.map((f, k) => (k ? '<div class="arrow" aria-hidden="true">→</div>' : '') + `<div class="flow-stage">${rich(f)}</div>`).join('')}</div>` : '';
 
 function figHTML(fig, label) {
   const dk = S.deck, it = dk.it, srcs = (fig.srcs || [fig.src]).map(u => dk.crops[u] || u);
