@@ -184,7 +184,7 @@ function showNewPill() {
 function refreshStatus(ok = true) {
   const n = allPapers().length;
   if (!navigator.onLine) return status(`offline · ${n} saved papers`, 'off');
-  if (!RR.netOk) return status(n ? `paper sources busy · showing ${n} saved papers · tap ⟳` : 'could not reach paper sources · tap ⟳ to retry', 'off');
+  if (!RR.netOk && !RR.fromCache && RR.netFail) return status(n ? `paper sources busy · showing ${n} saved papers · tap ⟳` : 'could not reach paper sources · tap ⟳ to retry', 'off');
   if (!ok) return status('connected · no papers retrieved yet · tap ⟳', 'ok');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
 }

@@ -112,10 +112,12 @@ function markDown(host, mins) {
   try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch (e) {}
 }
 RR.hostDown = u => (down[hostOf(u)] || 0) > Date.now();
-RR.netOk = false;   // becomes true after the first successful third-party response
+RR.netOk = false;   // a third-party request succeeded
+RR.netFail = false; // a third-party request failed or was skipped
+RR.fromCache = false; // papers were served from the fresh (<1 h) local cache
 async function fetchT(url, opts = {}, ms = 20000) {
   const host = hostOf(url);
-  if (RR.hostDown(url)) throw new Error('skipped (temporarily unavailable): ' + host);
+  if (RR.hostDown(url)) { RR.netFail = true; throw new Error('skipped (temporarily unavailable): ' + host); }
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   try {
     const r = await fetch(url, { ...opts, signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -128,6 +130,7 @@ async function fetchT(url, opts = {}, ms = 20000) {
     return r;
   } catch (e) {
     if (e.name === 'TypeError') markDown(host, 5);   // network/CORS failure (timeouts are not counted)
+    if (host !== location.host) RR.netFail = true;
     throw e;
   } finally { clearTimeout(t); }
 }
@@ -398,7 +401,7 @@ const ck = k => `t3:${k}:${RR.settings.quality}:${RR.settings.preprint}:${RR.cam
 RR.cachedDomainPapers = domain => RR.cache.get(ck('dom:' + domain), 24 * 30) || [];
 RR.domainPapers = async (domain, { force = false } = {}) => {
   const key = ck('dom:' + domain);
-  if (!force) { const c = RR.cache.get(key, 1); if (c) return c; }
+  if (!force) { const c = RR.cache.get(key, 1); if (c?.length) { RR.fromCache = true; return c; } }
   const old = RR.cache.get(key, 24 * 30) || [];
   let out = [];
   try { out = await collect(RR.DOMAINS[domain]?.q || domain, domain); }
@@ -411,7 +414,8 @@ RR.domainPapers = async (domain, { force = false } = {}) => {
     seen.add(id); merged.push(p);
     if (merged.length >= 250) break;
   }
-  RR.cache.set(key, merged); return merged;
+  if (merged.length) RR.cache.set(key, merged);   // never cache an empty result: retry next time
+  return merged;
 };
 /* Fast search-as-you-type: one OpenAlex call, relevance-ranked, top venues first. */
 const SEL_FULL = 'id,doi,display_name,publication_date,authorships,abstract_inverted_index,primary_location,locations,best_oa_location,cited_by_count,open_access,related_works';
