@@ -296,7 +296,11 @@ function conceptCard(it) {
   const visual = src
     ? `<img class="concept-art" src="${esc(src)}" alt="Figure from source paper" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
     : flow.length
-      ? `<div class="concept-diagram">${flow.slice(0, 4).map((x, i) => `<div class="concept-node"><span>${i + 1}</span>${esc(String(x).slice(0, 95))}</div>`).join('<span class="concept-arrow">↓</span>')}</div>`
+      ? `<div class="concept-diagram concept-flow">${flow.slice(0, 3).map((x, i) => {
+          const label = String(x).replace(/^[0-9.\s-]+/, '').replace(/[.!?].*$/, '').trim();
+          const words = label.split(/\s+/).slice(0, 7).join(' ');
+          return `<div class="concept-node concept-step"><span class="concept-stepno">0${i + 1}</span><span class="concept-steptxt">${esc(words || 'Method stage')}</span></div>`;
+        }).join('<span class="concept-arrow">↓</span>')}</div>`
       : `<div class="concept-symbol">${esc(terms.length < 30 ? terms : (it.tags || []).slice(0, 2).join(' · ') || d.label)}</div>`;
   return `<section class="reel concept-tile" data-id="${esc(it.id)}" style="--g1:${d.grad[0]};--g2:${d.grad[1]}"><article class="card concept-card">
     <div class="concept-artwrap" data-open>${visual}</div>
