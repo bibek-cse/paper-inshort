@@ -122,7 +122,7 @@ function showNewPill() {
   b.textContent = `↑ ${S.pendingNew} new paper${S.pendingNew === 1 ? '' : 's'}`;
 }
 function refreshStatus(ok = true) {
-  if (!ok) return status(navigator.onLine ? 'online · paper sources unavailable · retry' : 'network unavailable · showing saved papers', 'off');
+  if (!ok) return status(navigator.onLine ? (RR.campus.on ? '🎓 campus · connected · paper feed temporarily unavailable' : 'internet connected · paper feed temporarily unavailable') : 'network unavailable · showing saved papers', navigator.onLine ? (RR.campus.on ? 'campus' : 'ok') : 'off');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
 }
 function allPapers() {
@@ -1104,7 +1104,7 @@ function wire() {
   tb.addEventListener('scroll', endCheck, { passive: true }); endCheck();
   $('#domainChips').addEventListener('click', async e => {
     const b = e.target.closest('[data-dom]'); if (!b) return; S.domain = b.dataset.dom || null; renderChips(); render();
-    if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status(navigator.onLine ? 'paper source unavailable · retry' : 'network unavailable', 'off'); } if (!S.deck) render(); }
+    if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status(navigator.onLine ? (RR.campus.on ? '🎓 campus · connected · paper feed unavailable' : 'internet connected · paper feed unavailable') : 'network unavailable', navigator.onLine ? (RR.campus.on ? 'campus' : 'ok') : 'off'); } if (!S.deck) render(); }
   });
   $('#feed').addEventListener('click', onFeedClick);
   // Pull down at the top of the paper feed to refresh, with a circular progress indicator.
