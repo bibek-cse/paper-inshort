@@ -336,7 +336,7 @@ async function deadlineBanner() {
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get('deck-v5:' + it.id, 24) : null;
+  const cached = it.type === 'paper' ? RR.cache.get('deck-v5:' + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
