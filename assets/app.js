@@ -118,35 +118,44 @@ async function sync(force = false, background = false) {
   if (RR.campus.on && !before) toast('🎓 Campus network detected — loading full IEEE/ACM feed');
   if (!background) status(RR.campus.on ? 'campus mode · fetching more papers…' : 'fetching live papers…', 'busy');
   const want = S.domain ? [S.domain] : FEED_DOMAINS;
-  // Render each completed domain immediately instead of waiting for all sources.
-  let succeeded = 0, failed = 0;
-  const refreshVisible = () => {
+  // Bounded concurrency prevents browser/API saturation. Each completed domain
+  // becomes visible without waiting for the rest.
+  let succeeded = 0, failed = 0, cursor = 0, lastPaint = 0;
+  const paint = (final = false) => {
     const count = allPapers().length;
     status(`${RR.campus.on ? '🎓 campus · ' : ''}connected · ${count} papers · loading ${succeeded + failed}/${want.length}`, 'busy');
-    if (!S.deck && ['foryou', 'paper'].includes(S.tab)) {
-      const feed = $('#feed');
-      const oldScroll = feed.scrollTop, atStart = oldScroll < 60;
-      const oldShown = S.shown;
-      S.view = list();
-      // Preserve the reading position; append newly fetched papers without resetting scroll.
-      if (atStart || !feed.querySelector('.reel')) {
-        feed.innerHTML = '';
-        S.shown = 0;
-        more();
-        feed.scrollTop = oldScroll;
-      } else {
-        // Rebuild only the visible batch; avoid a full feed reset.
-        feed.innerHTML = '';
-        S.shown = 0;
-        while (S.shown < Math.min(oldShown, S.view.length)) more();
-        feed.scrollTop = oldScroll;
-      }
+    if (S.deck || !['foryou', 'paper'].includes(S.tab)) return;
+    const now = Date.now();
+    if (!final && now - lastPaint < 300) return;
+    lastPaint = now;
+    const feed = $('#feed'), oldScroll = feed.scrollTop;
+    const firstId = feed.querySelector('.reel[data-id]')?.dataset.id;
+    const oldShown = S.shown;
+    S.view = list();
+    // Keep already rendered cards stable while a reader is scrolling.
+    if (oldScroll > 80 && firstId && S.view.some(o => (o.x || o).id === firstId)) {
+      const shownIds = new Set([...feed.querySelectorAll('.reel[data-id]')].map(n => n.dataset.id));
+      const additions = S.view.filter(o => !shownIds.has((o.x || o).id));
+      S.view = [...S.view.filter(o => shownIds.has((o.x || o).id)), ...additions];
+    }
+    feed.innerHTML = '';
+    S.shown = 0;
+    const target = Math.max(CHUNK, oldShown);
+    while (S.shown < target && S.shown < S.view.length) more();
+    feed.scrollTop = oldScroll;
+  };
+  const outcomes = [];
+  const worker = async () => {
+    while (cursor < want.length) {
+      const d = want[cursor++];
+      try { await loadDomain(d, force); succeeded++; outcomes.push(true); }
+      catch (e) { failed++; outcomes.push(false); }
+      paint();
     }
   };
-  const res = await Promise.allSettled(want.map(async d => {
-    try { const papers = await loadDomain(d, force); succeeded++; refreshVisible(); return papers; }
-    catch (e) { failed++; refreshVisible(); throw e; }
-  }));
+  await Promise.all(Array.from({length: Math.min(2, want.length)}, worker));
+  paint(true);
+  const res = outcomes;
   const ints = topInterests(2);
   if (ints.length) S.interest = (await Promise.allSettled(ints.map(q => RR.queryPapers(q)))).flatMap(r => r.status === 'fulfilled' ? r.value.slice(0, 12) : []);
   // LinkedIn-style freshness: anything not seen before is "new" and floats to the top
@@ -154,7 +163,7 @@ async function sync(force = false, background = false) {
   all.forEach(p => { if (!firstVisit && !S.seen.has(p.id)) { p.isNew = true; fresh++; } });
   refreshPaperConcepts();
   S.lastSync = Date.now();
-  refreshStatus(res.some(r => r.status === 'fulfilled') || all.length > 0);
+  refreshStatus(res.some(Boolean) || all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
   else if (!S.deck && !['foryou', 'paper'].includes(S.tab)) render();
   all.forEach(p => S.seen.add(p.id));
@@ -1263,7 +1272,14 @@ async function init() {
   if (RR.hasLLM()) S.ideas = RR.cache.get('ideas:' + new Date().toISOString().slice(0, 10), 24) || [];
   const m = location.hash.match(/^#\/r\/(.+)/);
   const tabHash = location.hash.match(/^#(deadline|sota|venue)$/); if (tabHash) setTab(tabHash[1]);
-  await sync();
+  // Paint bundled and cached papers before initiating network requests.
+  for (const d of FEED_DOMAINS) {
+    const cached = RR.cachedDomainPapers(d);
+    if (cached.length) S.byDomain[d] = cached;
+  }
+  if (!S.deck && ['foryou', 'paper'].includes(S.tab)) render();
+  // Never block initial navigation or the service worker on remote APIs.
+  sync().catch(e => { console.warn('Paper sync failed', e); refreshStatus(allPapers().length > 0); });
   if (m) openById(decodeURIComponent(m[1]));
   deadlineBanner();
   if ('serviceWorker' in navigator) {
