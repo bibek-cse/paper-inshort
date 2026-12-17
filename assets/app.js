@@ -108,7 +108,8 @@ async function sync(force = false, background = false) {
   const all = allPapers(), firstVisit = S.seen.size === 0; let fresh = 0;
   all.forEach(p => { if (!firstVisit && !S.seen.has(p.id)) { p.isNew = true; fresh++; } });
   refreshPaperConcepts();
-  S.lastSync = Date.now(); refreshStatus(res.some(r => r.status === 'fulfilled'));
+  S.lastSync = Date.now();
+  refreshStatus(res.some(r => r.status === 'fulfilled'));
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
   else if (!S.deck) render();
   all.forEach(p => S.seen.add(p.id));
@@ -121,7 +122,7 @@ function showNewPill() {
   b.textContent = `↑ ${S.pendingNew} new paper${S.pendingNew === 1 ? '' : 's'}`;
 }
 function refreshStatus(ok = true) {
-  if (!ok) return status('offline · showing classics', 'off');
+  if (!ok) return status(navigator.onLine ? 'online · paper sources unavailable · retry' : 'network unavailable · showing saved papers', 'off');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
 }
 function allPapers() {
@@ -1103,7 +1104,7 @@ function wire() {
   tb.addEventListener('scroll', endCheck, { passive: true }); endCheck();
   $('#domainChips').addEventListener('click', async e => {
     const b = e.target.closest('[data-dom]'); if (!b) return; S.domain = b.dataset.dom || null; renderChips(); render();
-    if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status('offline', 'off'); } if (!S.deck) render(); }
+    if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status(navigator.onLine ? 'paper source unavailable · retry' : 'network unavailable', 'off'); } if (!S.deck) render(); }
   });
   $('#feed').addEventListener('click', onFeedClick);
   $('#deckClose').addEventListener('click', () => closeDeck());
@@ -1146,7 +1147,8 @@ function wire() {
   $('#settingsSheet').addEventListener('submit', e => { e.preventDefault(); const v = $('#interestInput').value.trim().toLowerCase(); if (!v) return; S.profile.terms[v] = (S.profile.terms[v] || 0) + 8; tokens(v).forEach(k => S.profile.terms[k] = (S.profile.terms[k] || 0) + 3); saveProfile(); renderSettings(); S.interest = []; sync(); });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; $('#btnInstall').classList.remove('hidden'); });
   $('#btnInstall').addEventListener('click', () => { if (S.installEvt) { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; $('#btnInstall').classList.add('hidden'); }); } });
-  window.addEventListener('online', () => sync());
+  window.addEventListener('online', () => sync(true));
+  window.addEventListener('offline', () => status('network unavailable · showing saved papers', 'off'));
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', fit); fit();
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 15 * 6e4);
