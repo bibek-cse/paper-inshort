@@ -118,7 +118,35 @@ async function sync(force = false, background = false) {
   if (RR.campus.on && !before) toast('🎓 Campus network detected — loading full IEEE/ACM feed');
   if (!background) status(RR.campus.on ? 'campus mode · fetching more papers…' : 'fetching live papers…', 'busy');
   const want = S.domain ? [S.domain] : FEED_DOMAINS;
-  const res = []; for (let i = 0; i < want.length; i += 3) res.push(...await Promise.allSettled(want.slice(i, i + 3).map(d => loadDomain(d, force))));
+  // Render each completed domain immediately instead of waiting for all sources.
+  let succeeded = 0, failed = 0;
+  const refreshVisible = () => {
+    const count = allPapers().length;
+    status(`${RR.campus.on ? '🎓 campus · ' : ''}connected · ${count} papers · loading ${succeeded + failed}/${want.length}`, 'busy');
+    if (!S.deck && ['foryou', 'paper'].includes(S.tab)) {
+      const feed = $('#feed');
+      const oldScroll = feed.scrollTop, atStart = oldScroll < 60;
+      const oldShown = S.shown;
+      S.view = list();
+      // Preserve the reading position; append newly fetched papers without resetting scroll.
+      if (atStart || !feed.querySelector('.reel')) {
+        feed.innerHTML = '';
+        S.shown = 0;
+        more();
+        feed.scrollTop = oldScroll;
+      } else {
+        // Rebuild only the visible batch; avoid a full feed reset.
+        feed.innerHTML = '';
+        S.shown = 0;
+        while (S.shown < Math.min(oldShown, S.view.length)) more();
+        feed.scrollTop = oldScroll;
+      }
+    }
+  };
+  const res = await Promise.allSettled(want.map(async d => {
+    try { const papers = await loadDomain(d, force); succeeded++; refreshVisible(); return papers; }
+    catch (e) { failed++; refreshVisible(); throw e; }
+  }));
   const ints = topInterests(2);
   if (ints.length) S.interest = (await Promise.allSettled(ints.map(q => RR.queryPapers(q)))).flatMap(r => r.status === 'fulfilled' ? r.value.slice(0, 12) : []);
   // LinkedIn-style freshness: anything not seen before is "new" and floats to the top
@@ -128,7 +156,7 @@ async function sync(force = false, background = false) {
   S.lastSync = Date.now();
   refreshStatus(res.some(r => r.status === 'fulfilled') || all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
-  else if (!S.deck) render();
+  else if (!S.deck && !['foryou', 'paper'].includes(S.tab)) render();
   all.forEach(p => S.seen.add(p.id));
   try { localStorage.setItem('rr_seen', JSON.stringify([...S.seen].slice(-4000))); } catch (e) {}
   } finally { syncing = false; }
