@@ -239,7 +239,7 @@ RR.searchWorks = async ({ query, months = 24, page = 1, perPage = 100, sort = 'p
   const j = await RR.json(`${OA}/works?${oaParams({
     search: query, filter: `has_abstract:true,from_publication_date:${from}`, sort, 'per-page': perPage, page,
     select: 'id,doi,display_name,publication_date,authorships,abstract_inverted_index,primary_location,locations,best_oa_location,cited_by_count,open_access,related_works',
-  })}`);
+  })}`, {}, 9000);
   return j.results || [];
 };
 
@@ -254,7 +254,7 @@ RR.crossref = async (query, domain, { months = 8, rows = 80 } = {}) => {
     select: 'DOI,title,author,container-title,published,abstract,is-referenced-by-count,URL,link',
   });
   if (RR.settings.email) p.set('mailto', RR.settings.email);
-  const j = await RR.json('https://api.crossref.org/works?' + p);
+  const j = await RR.json('https://api.crossref.org/works?' + p, {}, 8000);
   const kw = RR.DOMAINS[domain]?.kw;
   return (j.message?.items || []).map(it => {
     const title = RR.tex(stripTags((it.title || [])[0])), abstract = RR.smooth(RR.tex(stripTags(it.abstract)));
@@ -352,8 +352,8 @@ async function collect(q, domain, months = 24) {
     if (p.tier === 'Pre') pre.push(p);
     else if (!allowed || allowed.includes(p.tier)) top.push(p);
   };
-  const xr = RR.crossref(q, domain, { rows: campus ? 120 : 60 }).catch(() => []);
-  const maxPages = campus ? 8 : 6;
+  const xr = RR.crossref(q, domain, { rows: 40 }).catch(() => []);
+  const maxPages = campus ? 3 : 2;
   for (let page = 1; page <= maxPages; page++) {
     let raw = [];
     try { raw = await RR.searchWorks({ query: q, months, page }); } catch (e) { break; }
@@ -362,13 +362,13 @@ async function collect(q, domain, months = 24) {
   }
   (await xr).forEach(add);
   // Diversify sources without overwhelming public APIs: use fallbacks when primary coverage is thin.
-  if (top.length < 30) {
+  if (top.length < 8) {
     const alternatives = await Promise.allSettled([
       RR.semanticSearch(q, domain), RR.europePmcSearch(q, domain), RR.dblpSearch(q, domain), RR.arxivSearch(q, domain)
     ]);
     alternatives.forEach(r => { if (r.status === 'fulfilled') r.value.forEach(add); });
   }
-  if (top.length < 10) {   // thin recent window → add the most-cited top-venue papers
+  if (top.length < 5) {   // thin recent window → add the most-cited top-venue papers
     try { (await RR.searchWorks({ query: q, months: 60, sort: 'cited_by_count:desc' })).forEach(w => { const p = RR.normalizeWork(w, domain); if (p.tier !== 'Pre') add(p); }); } catch (e) {}
   }
   top.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
