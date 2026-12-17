@@ -250,7 +250,7 @@ RR.crossref = async (query, domain, { months = 8, rows = 80 } = {}) => {
   const from = new Date(Date.now() - months * 30.4 * 864e5).toISOString().slice(0, 10);
   const p = new URLSearchParams({
     'query.bibliographic': query.replace(/"|\bOR\b/g, ' ').replace(/\s+/g, ' '), rows, sort: 'relevance',
-    filter: `member:${XR_MEMBERS.ieee},member:${XR_MEMBERS.acm},from-pub-date:${from},type:journal-article,type:proceedings-article`,
+    filter: `from-pub-date:${from}`,
     select: 'DOI,title,author,container-title,published,abstract,is-referenced-by-count,URL,link',
   });
   if (RR.settings.email) p.set('mailto', RR.settings.email);
@@ -279,7 +279,7 @@ async function collect(q, domain, months = 24) {
   const add = p => {
     RR.fixDate(p);
     const k = titleKey(p.title); if (!p.title || seen.has(k)) return; seen.add(k);
-    if (!p.abstract && !campus) return;
+    if (!p.abstract && !campus && !p.venue) return;
     if (p.tier === 'Pre') pre.push(p);
     else if (!allowed || allowed.includes(p.tier)) top.push(p);
   };
@@ -287,7 +287,7 @@ async function collect(q, domain, months = 24) {
   const maxPages = campus ? 8 : 6;
   for (let page = 1; page <= maxPages; page++) {
     let raw = [];
-    try { raw = await RR.searchWorks({ query: q, months, page }); } catch (e) { if (page === 1) throw e; break; }
+    try { raw = await RR.searchWorks({ query: q, months, page }); } catch (e) { break; }
     raw.forEach(w => add(RR.fixDate(RR.normalizeWork(w, domain))));
     if (top.length >= (campus ? 220 : 160) || raw.length < 100) break;
   }
@@ -310,8 +310,11 @@ const ck = k => `t3:${k}:${RR.settings.quality}:${RR.settings.preprint}:${RR.cam
 RR.domainPapers = async (domain, { force = false } = {}) => {
   const key = ck('dom:' + domain);
   if (!force) { const c = RR.cache.get(key, 1); if (c) return c; }
-  const out = await collect(RR.DOMAINS[domain]?.q || domain, domain);
   const old = RR.cache.get(key, 24 * 30) || [];
+  let out = [];
+  try { out = await collect(RR.DOMAINS[domain]?.q || domain, domain); }
+  catch (e) { if (!old.length) throw e; }
+  if (!out.length && old.length) return old;
   const merged = [], seen = new Set();
   for (const p of [...out, ...old]) {
     const id = p.doi || p.id || titleKey(p.title);
