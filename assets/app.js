@@ -94,7 +94,17 @@ function score(it) {
 const topInterests = n => Object.entries(S.profile.terms).filter(([k]) => !k.startsWith('@') && k.length > 3).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
 
 // ---------------------------------------------------------------- live data
-async function loadDomain(d, force) { try { S.byDomain[d] = await RR.domainPapers(d, { force }); } catch (e) { S.byDomain[d] = S.byDomain[d] || []; throw e; } return S.byDomain[d]; }
+async function loadDomain(d, force) {
+  try {
+    const papers = await RR.domainPapers(d, { force });
+    if (papers.length) S.byDomain[d] = papers;
+    else S.byDomain[d] = S.byDomain[d] || [];
+  } catch (e) {
+    S.byDomain[d] = S.byDomain[d] || [];
+    if (!S.byDomain[d].length) throw e;
+  }
+  return S.byDomain[d];
+}
 let syncing = false;
 async function sync(force = false, background = false) {
   if (syncing) return;
@@ -116,7 +126,7 @@ async function sync(force = false, background = false) {
   all.forEach(p => { if (!firstVisit && !S.seen.has(p.id)) { p.isNew = true; fresh++; } });
   refreshPaperConcepts();
   S.lastSync = Date.now();
-  refreshStatus(res.some(r => r.status === 'fulfilled'));
+  refreshStatus(res.some(r => r.status === 'fulfilled') || all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
   else if (!S.deck) render();
   all.forEach(p => S.seen.add(p.id));
@@ -130,7 +140,7 @@ function showNewPill() {
   b.textContent = `↑ ${S.pendingNew} new paper${S.pendingNew === 1 ? '' : 's'}`;
 }
 function refreshStatus(ok = true) {
-  if (!ok) return status(navigator.onLine ? (RR.campus.on ? '🎓 campus · connected · paper feed temporarily unavailable' : 'internet connected · paper feed temporarily unavailable') : 'network unavailable · showing saved papers', navigator.onLine ? (RR.campus.on ? 'campus' : 'ok') : 'off');
+  if (!ok) return status(navigator.onLine ? 'internet connected · no papers retrieved yet' : 'network unavailable · showing saved papers', navigator.onLine ? 'ok' : 'off');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
 }
 function allPapers() {
