@@ -107,6 +107,7 @@ async function sync(force = false, background = false) {
   // LinkedIn-style freshness: anything not seen before is "new" and floats to the top
   const all = allPapers(), firstVisit = S.seen.size === 0; let fresh = 0;
   all.forEach(p => { if (!firstVisit && !S.seen.has(p.id)) { p.isNew = true; fresh++; } });
+  refreshPaperConcepts();
   S.lastSync = Date.now(); refreshStatus(res.some(r => r.status === 'fulfilled'));
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
   else if (!S.deck) render();
@@ -128,7 +129,42 @@ function allPapers() {
   [...Object.values(S.byDomain).flat(), ...S.interest].forEach(p => { if (!seen.has(p.id)) { seen.add(p.id); out.push(p); } });
   return out;
 }
-const findItem = id => S.extra[id] || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...Object.values(S.profile.saved)].find(x => x.id === id);
+// Build concise, source-grounded concept lessons from newly fetched papers.
+// Never invent architecture steps: only use sentences actually in the abstract.
+function paperConcepts() {
+  const papers = allPapers().filter(p => p.type === 'paper' && p.abstract && p.title);
+  const seen = new Set(S.concepts.map(x => x.title.toLowerCase()));
+  const out = [];
+  for (const p of papers.slice().sort(discoveryCompare)) {
+    if (out.length >= 36) break;
+    const abstract = String(p.abstract).replace(/\\s+/g, ' ').trim();
+    const sentences = abstract.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+    const method = sentences.filter(x => /\\b(propos|introduc|present|develop|framework|architect|pipeline|module|encoder|decoder|transformer|network|training|attention|feature|fusion)\\b/i.test(x)).slice(0, 4).map(x => x.trim());
+    if (method.length < 2 || abstract.length < 180) continue;
+    const title = 'Inside the method: ' + p.title;
+    if (seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    const result = sentences.find(x => /\\b(result|experiment|outperform|improv|achiev|benchmark|evaluat)\\b/i.test(x));
+    const novelty = sentences.find(x => /\\b(propos|introduc|novel|present|develop)\\b/i.test(x));
+    const slides = [
+      { title: 'Concept overview', icon: '📖', text: sentences.slice(0, 2).join(' ').trim() },
+      { title: 'Method architecture · visual pipeline', icon: '🏗️', flow: method.map(x => x.length > 220 ? x.slice(0, 217) + '…' : x) },
+      { title: 'Core idea', icon: '💡', text: novelty || method[0] },
+      { title: 'How the components connect', icon: '⚙️', flow: method.slice(0, 3) },
+      { title: 'Evidence and evaluation', icon: '📊', text: result || 'The abstract does not report a specific quantitative result; consult the original paper.' },
+      { title: 'Read the original paper', icon: '📄', text: p.title + ' — ' + (p.venue || p.venueShort || 'Research paper') + ', ' + (p.year || '') }
+    ];
+    out.push({ id: 'concept-paper-' + String(p.id).replace(/[^a-z0-9_-]/gi, '-'), type: 'concept',
+      domain: p.domain, title, authors: 'Concept derived from a research paper',
+      inshort: sentences[0]?.trim() || abstract.slice(0, 240), slides,
+      url: p.url || p.pdf, sourcePaperId: p.id, year: p.year, paperDerived: true });
+  }
+  return out;
+}
+function refreshPaperConcepts() {
+  S.paperConcepts = paperConcepts();
+}
+const findItem = id => S.extra[id] || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...(S.paperConcepts || []), ...Object.values(S.profile.saved)].find(x => x.id === id);
 
 // ---------------------------------------------------------------- feed
 // Rotate discovery order once per page visit, without randomizing saved items.
@@ -176,10 +212,10 @@ function list() {
   switch (S.tab) {
     case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort(discoveryCompare)); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
-    case 'concept': return S.concepts.filter(inD);
+    case 'concept': return [...(S.paperConcepts || []), ...S.concepts].filter(inD);
     case 'saved': return Object.values(S.profile.saved).filter(inD);
     default: {
-      const sc = [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts].filter(inD).map(x => ({ x, ...score(x) })).sort((a, b) => b.s - a.s);
+      const sc = [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...(S.paperConcepts || []), ...S.concepts].filter(inD).map(x => ({ x, ...score(x) })).sort((a, b) => b.s - a.s);
       const b = { paper: [], idea: [], concept: [] }; sc.forEach(o => (b[o.x.type] || b.paper).push(o));
       const order = ['paper', 'paper', 'paper', 'idea', 'paper', 'paper', 'concept'], out = [];
       for (let k = 0; out.length < sc.length && k < sc.length * 8; k++) { const q = b[order[k % order.length]]; if (q.length) out.push(q.shift()); }
