@@ -321,16 +321,22 @@ async function enrich(it, dk) {
   // metadata, figures, full text or AI results arrive.
   const s2P = RR.s2(it).catch(() => null);
   const figP = RR.figures(it).catch(() => null);
+  // Related-paper recommendations are optional: do not block the core deck.
   const relatedP = s2P.then(s => RR.related(it, s?.s2id)).catch(() => []);
-  const [s2, fig, related] = await Promise.all([s2P, figP, relatedP]);
+  const [s2, fig] = await Promise.all([s2P, figP]);
   if (S.deck !== dk) return;
   dk.s2 = s2;
   if (s2?.pdf && !it.pdf) it.pdf = s2.pdf;
   if (s2?.tldr && !RR.hasLLM() && !it.slides)
     dk.sum = { ...RR.quickSummary(it, s2.tldr), tldr: s2.tldr };
   dk.fig = fig;
-  dk.related = related || [];
-  dk.related.forEach(x => { S.extra[x.id] = x; });
+  // Related results populate the existing related slide without rebuilding the deck.
+  relatedP.then(related => {
+    if (S.deck !== dk) return;
+    dk.related = related || [];
+    dk.related.forEach(x => { S.extra[x.id] = x; });
+    if (dk.ready && dk.slides?.[dk.i]?.type === 'related') show();
+  });
   if (!fig) dk.text = await RR.paperText(it).catch(() => null);
   if (S.deck !== dk) return;
   if (fig) {
@@ -350,10 +356,14 @@ async function enrich(it, dk) {
   const urls = fig ? [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).map(u => dk.crops[u] || u).filter(Boolean).slice(0, 12))] : [];
   await Promise.all(urls.map(u => new Promise(resolve => {
     const img = new Image();
-    img.onload = img.onerror = resolve;
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
+    // A stalled image host must not freeze the entire paper presentation.
+    const timer = setTimeout(finish, 1800);
+    img.onload = img.onerror = finish;
     img.referrerPolicy = 'no-referrer';
     img.src = u;
-    if (img.complete) resolve();
+    if (img.complete) finish();
   })));
   if (S.deck !== dk) return;
   dk.ready = true;
