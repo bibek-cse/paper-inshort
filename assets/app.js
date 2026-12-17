@@ -1147,11 +1147,14 @@ function wire() {
   $('#settingsSheet').addEventListener('submit', e => { e.preventDefault(); const v = $('#interestInput').value.trim().toLowerCase(); if (!v) return; S.profile.terms[v] = (S.profile.terms[v] || 0) + 8; tokens(v).forEach(k => S.profile.terms[k] = (S.profile.terms[k] || 0) + 3); saveProfile(); renderSettings(); S.interest = []; sync(); });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; $('#btnInstall').classList.remove('hidden'); });
   $('#btnInstall').addEventListener('click', () => { if (S.installEvt) { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; $('#btnInstall').classList.add('hidden'); }); } });
-  window.addEventListener('online', () => sync(true));
+  window.PaperInShotRefresh = () => {
+    if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true);
+  };
+  window.addEventListener('online', () => window.PaperInShotRefresh());
   window.addEventListener('offline', () => status('network unavailable · showing saved papers', 'off'));
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', fit); fit();
-  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 15 * 6e4);
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 3 * 6e4);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.lastSync && Date.now() - S.lastSync > 10 * 6e4) sync(true, true); });
 }
 
