@@ -383,6 +383,7 @@ RR.mixPreprints = (top, pre) => {
   return out;
 };
 const ck = k => `t3:${k}:${RR.settings.quality}:${RR.settings.preprint}:${RR.campus.on ? 'c' : 'o'}`;
+RR.cachedDomainPapers = domain => RR.cache.get(ck('dom:' + domain), 24 * 30) || [];
 RR.domainPapers = async (domain, { force = false } = {}) => {
   const key = ck('dom:' + domain);
   if (!force) { const c = RR.cache.get(key, 1); if (c) return c; }
