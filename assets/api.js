@@ -14,7 +14,7 @@ const RR = window.RR = {};
 // ------------------------------------------------------------------ settings (keys only persist if you opt in)
 const SKEY = 'rr_settings_v3', SECRET = ['llmKey', 'oaKey', 'jinaKey'];
 RR.defaults = {
-  theme: 'midnight', accent: '', hero: 'figure', quality: 'topB', preprint: 10,
+  theme: 'midnight', accent: '', hero: 'figure', quality: 'top', preprint: 0,
   campus: 'auto', campusMatch: 'IIT Patna|Indian Institute of Technology|National Knowledge Network|NKN|ERNET', ezproxy: '',
   llm: 'none', llmKey: '', llmModel: '', llmBase: 'https://openrouter.ai/api/v1', rememberKeys: false,
   oaKey: '', email: '', jinaKey: '',
@@ -284,12 +284,12 @@ async function collect(q, domain, months = 24) {
     else if (!allowed || allowed.includes(p.tier)) top.push(p);
   };
   const xr = RR.crossref(q, domain, { rows: campus ? 120 : 60 }).catch(() => []);
-  const maxPages = campus ? 5 : 3;
+  const maxPages = campus ? 8 : 6;
   for (let page = 1; page <= maxPages; page++) {
     let raw = [];
     try { raw = await RR.searchWorks({ query: q, months, page }); } catch (e) { if (page === 1) throw e; break; }
     raw.forEach(w => add(RR.fixDate(RR.normalizeWork(w, domain))));
-    if (top.length >= (campus ? 60 : 28) || raw.length < 100) break;
+    if (top.length >= (campus ? 220 : 160) || raw.length < 100) break;
   }
   (await xr).forEach(add);
   if (top.length < 10) {   // thin recent window → add the most-cited top-venue papers
@@ -310,7 +310,16 @@ const ck = k => `t3:${k}:${RR.settings.quality}:${RR.settings.preprint}:${RR.cam
 RR.domainPapers = async (domain, { force = false } = {}) => {
   const key = ck('dom:' + domain);
   if (!force) { const c = RR.cache.get(key, 1); if (c) return c; }
-  const out = await collect(RR.DOMAINS[domain]?.q || domain, domain); RR.cache.set(key, out); return out;
+  const out = await collect(RR.DOMAINS[domain]?.q || domain, domain);
+  const old = RR.cache.get(key, 24 * 30) || [];
+  const merged = [], seen = new Set();
+  for (const p of [...out, ...old]) {
+    const id = p.doi || p.id || titleKey(p.title);
+    if (!id || seen.has(id)) continue;
+    seen.add(id); merged.push(p);
+    if (merged.length >= 250) break;
+  }
+  RR.cache.set(key, merged); return merged;
 };
 /* Fast search-as-you-type: one OpenAlex call, relevance-ranked, top venues first. */
 const SEL_FULL = 'id,doi,display_name,publication_date,authorships,abstract_inverted_index,primary_location,locations,best_oa_location,cited_by_count,open_access,related_works';
