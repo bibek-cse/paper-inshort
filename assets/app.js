@@ -312,10 +312,10 @@ async function deadlineBanner() {
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get('deck-v4:' + it.id, 24) : null;
+  const cached = it.type === 'paper' ? RR.cache.get('deck-v5:' + it.id, 24) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
-    crops: {}, ready: it.type !== 'paper' || !!cached, related: cached?.related || [] };
+    crops: {}, ready: true, related: cached?.related || [] };
   dk.related.forEach(x => { S.extra[x.id] = x; });
   S.deck = dk;
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
@@ -324,73 +324,75 @@ function openDeck(it, push = true) {
   $('#deckDomain').style.background = `linear-gradient(90deg,${d.grad[0]},${d.grad[1]})`;
   $('#deck').classList.remove('hidden');
   if (push) history.pushState({}, '', '#/r/' + encodeURIComponent(it.id));
-  if (dk.ready) { build(); show(); }
-  else {
-    $('#deckStage').innerHTML = '<div class="slide"><div class="loader" role="status" aria-live="polite">Preparing complete slides, abstract and figures…</div></div>';
-    $('#deckProgress').innerHTML = '';
-    $('#deckCount').textContent = 'Preparing…';
-    enrich(it, dk);
-  }
+  // Open the cover and abstract-based story immediately. Enrich the deck in
+  // the background as full text, figures and AI results become available.
+  build();
+  show();
+  if (it.type === 'paper' && !cached) enrich(it, dk);
 }
 async function enrich(it, dk) {
-  // Assemble the deck off-screen. Never replace a visible slide as asynchronous
-  // metadata, figures, full text or AI results arrive.
+  // Keep the visible slide stable while new information becomes available.
+  const refresh = () => {
+    if (S.deck !== dk) return;
+    const current = dk.slides?.[dk.i];
+    const key = x => x?.cover ? 'cover' : x?.gallery ? 'gallery'
+      : x?.type === 'figfull' ? 'figure:' + x.fig?.n
+      : x?.arch ? 'architecture' : (x?.type || x?.title || '');
+    const oldKey = key(current);
+    build();
+    const matched = dk.slides.findIndex(x => key(x) === oldKey);
+    if (matched >= 0) dk.i = matched;
+    else dk.i = Math.min(dk.i, dk.slides.length - 1);
+    // Only update the cover immediately; never replace a slide being read.
+    if (dk.slides[dk.i]?.cover) show();
+  };
   const s2P = RR.s2(it).catch(() => null);
   const figP = RR.figures(it).catch(() => null);
-  // Related-paper recommendations are optional: do not block the core deck.
-  const relatedP = s2P.then(s => RR.related(it, s?.s2id)).catch(() => []);
-  const [s2, fig] = await Promise.all([s2P, figP]);
-  if (S.deck !== dk) return;
-  dk.s2 = s2;
-  if (s2?.pdf && !it.pdf) it.pdf = s2.pdf;
-  if (s2?.tldr && !RR.hasLLM() && !it.slides)
-    dk.sum = { ...RR.quickSummary(it, s2.tldr), tldr: s2.tldr };
-  dk.fig = fig;
-  // Related results populate the existing related slide without rebuilding the deck.
-  relatedP.then(related => {
+  s2P.then(s2 => {
     if (S.deck !== dk) return;
-    dk.related = related || [];
-    dk.related.forEach(x => { S.extra[x.id] = x; });
-    if (dk.ready && dk.slides?.[dk.i]?.type === 'related') show();
+    dk.s2 = s2;
+    if (s2?.pdf && !it.pdf) it.pdf = s2.pdf;
+    if (s2?.tldr && !RR.hasLLM() && !it.slides)
+      dk.sum = { ...RR.quickSummary(it, s2.tldr), tldr: s2.tldr };
+    refresh();
+    RR.related(it, s2?.s2id).then(related => {
+      if (S.deck !== dk) return;
+      dk.related = related || [];
+      dk.related.forEach(x => { S.extra[x.id] = x; });
+    }).catch(() => {});
   });
-  // Full paper text may contain the method and novelty missing from an abstract.
-  // Fetch it whenever available rather than only when figure extraction fails.
-  dk.text = await RR.paperText(it).catch(() => null);
-  if (S.deck !== dk) return;
-  if (fig) {
+  const textP = RR.paperText(it).catch(() => null).then(t => {
+    if (S.deck !== dk) return;
+    dk.text = t;
+    refresh();
+  });
+  const figureP = figP.then(fig => {
+    if (S.deck !== dk) return;
+    dk.fig = fig;
+    refresh();
+    if (!fig) return;
+    // Cropping is optional and must not delay slide availability.
     const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 12))];
-    await Promise.all(urls.map(async u => {
-      try { dk.crops[u] = await RR.cropFigure(u); } catch (e) { dk.crops[u] = u; }
-    }));
-  }
+    urls.forEach(async u => {
+      try {
+        const crop = await RR.cropFigure(u);
+        if (S.deck === dk) dk.crops[u] = crop;
+      } catch (e) { /* Original figure remains usable. */ }
+    });
+  });
+  const aiP = RR.hasLLM() && !it.slides && it.abstract
+    ? figP.then(fig => RR.aiSummary(it, fig?.method || '')).then(sum => {
+        if (S.deck !== dk || !sum) return;
+        dk.sum = sum;
+        refresh();
+      }).catch(() => {})
+    : Promise.resolve();
+  await Promise.allSettled([s2P, textP, figureP, aiP]);
   if (S.deck !== dk) return;
-  if (RR.hasLLM() && !it.slides && it.abstract) {
-    try { dk.sum = await RR.aiSummary(it, fig?.method || ''); }
-    catch (e) { /* Retain the complete deterministic summary on AI failure. */ }
-  }
-  if (S.deck !== dk) return;
-  build();
-  // Preload figure images before revealing the finished slide deck.
-  const urls = fig ? [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).map(u => dk.crops[u] || u).filter(Boolean).slice(0, 12))] : [];
-  await Promise.all(urls.map(u => new Promise(resolve => {
-    const img = new Image();
-    let done = false;
-    const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
-    // A stalled image host must not freeze the entire paper presentation.
-    const timer = setTimeout(finish, 1800);
-    img.onload = img.onerror = finish;
-    img.referrerPolicy = 'no-referrer';
-    img.src = u;
-    if (img.complete) finish();
-  })));
-  if (S.deck !== dk) return;
-  dk.ready = true;
-  // Persist metadata/text only; cropped image blobs are session-specific.
-  try { RR.cache.set('deck-v4:' + it.id, {
+  try { RR.cache.set('deck-v5:' + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
-  show();
 }
 function build() {
   const dk = S.deck, { it, sum } = dk, isPaper = it.type === 'paper';
