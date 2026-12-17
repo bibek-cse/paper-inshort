@@ -1102,9 +1102,9 @@ function guard() {
 async function init() {
   guard(); applyTheme(); renderChips(); wire();
   $('#feed').innerHTML = '<div class="loader"><div class="shimmer big"></div>Fetching today’s top-venue papers…</div>';
-  const [seed, concepts, extras] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json'].map(u => RR.json(u).catch(() => ({ items: [] }))));
+  const [seed, concepts, extras, autoConcepts] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json', 'data/concepts-auto.json'].map(u => RR.json(u).catch(() => ({ items: [] }))));
   S.classics = seed.items.filter(x => x.type === 'paper'); S.seedIdeas = seed.items.filter(x => x.type === 'idea');
-  S.concepts = concepts.items || []; S.extras = extras.items || [];
+  S.concepts = [...(concepts.items || []), ...(autoConcepts.items || [])]; S.extras = extras.items || [];
   if (RR.hasLLM()) S.ideas = RR.cache.get('ideas:' + new Date().toISOString().slice(0, 10), 24) || [];
   const m = location.hash.match(/^#\/r\/(.+)/);
   const tabHash = location.hash.match(/^#(deadline|sota|venue)$/); if (tabHash) setTab(tabHash[1]);
