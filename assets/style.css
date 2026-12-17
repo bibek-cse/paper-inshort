@@ -491,3 +491,8 @@ a.cite{color:var(--accent2);text-decoration:underline;text-decoration-thickness:
 .concept-textonly .concept-caption{padding:15px 13px}
 .concept-textonly .concept-caption h2{font-size:clamp(15px,3.5vw,20px);font-weight:850;line-height:1.3;margin:7px 0 0}
 .concept-textonly .concept-kicker{font-size:9px;opacity:.6}
+
+/* Research methodology: compact left-to-right architecture, not vertical arrows. */
+.slide .flow.flow-horizontal{display:flex;flex-direction:row;align-items:stretch;gap:7px;overflow-x:auto;max-width:100%;padding:12px 3px 18px;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.slide .flow-horizontal .flow-stage{flex:0 0 min(48%,190px);min-width:125px;display:flex;align-items:center;justify-content:center;text-align:center;min-height:100px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:13px;line-height:1.4;scroll-snap-align:start;overflow-wrap:anywhere}
+.slide .flow-horizontal .arrow{display:flex;align-items:center;justify-content:center;flex:0 0 15px;font-size:20px;line-height:1;color:var(--muted);background:transparent;border:0;padding:0}
