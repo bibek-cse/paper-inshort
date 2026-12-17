@@ -95,9 +95,16 @@ const topInterests = n => Object.entries(S.profile.terms).filter(([k]) => !k.sta
 
 // ---------------------------------------------------------------- live data
 async function loadDomain(d, force) { try { S.byDomain[d] = await RR.domainPapers(d, { force }); } catch (e) { S.byDomain[d] = S.byDomain[d] || []; throw e; } return S.byDomain[d]; }
+let syncing = false;
 async function sync(force = false, background = false) {
+  if (syncing) return;
+  if (!navigator.onLine) { status('network unavailable · showing saved papers', 'off'); return; }
+  syncing = true;
+  try {
   if (!background) status('checking network…', 'busy');
-  const before = RR.campus.on; await RR.detectCampus();
+  const before = RR.campus.on;
+  // Campus detection is optional: never let it block paper API access.
+  RR.detectCampus().catch(() => {});
   if (RR.campus.on && !before) toast('🎓 Campus network detected — loading full IEEE/ACM feed');
   if (!background) status(RR.campus.on ? 'campus mode · fetching more papers…' : 'fetching live papers…', 'busy');
   const want = S.domain ? [S.domain] : FEED_DOMAINS;
@@ -114,6 +121,7 @@ async function sync(force = false, background = false) {
   else if (!S.deck) render();
   all.forEach(p => S.seen.add(p.id));
   try { localStorage.setItem('rr_seen', JSON.stringify([...S.seen].slice(-4000))); } catch (e) {}
+  } finally { syncing = false; }
 }
 function showNewPill() {
   let b = $('#newPill');
@@ -1196,7 +1204,7 @@ function wire() {
   window.addEventListener('offline', () => status('network unavailable · showing saved papers', 'off'));
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', fit); fit();
-  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 3 * 6e4);
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 15 * 6e4);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.lastSync && Date.now() - S.lastSync > 10 * 6e4) sync(true, true); });
 }
 
