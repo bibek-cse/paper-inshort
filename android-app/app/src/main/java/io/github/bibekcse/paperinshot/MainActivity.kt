@@ -4,6 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.content.Context
+import android.webkit.WebSettings
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -27,6 +31,17 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
     private var restored = false
+    private var foreground = false
+    private val connectivity by lazy { getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            runOnUiThread {
+                if (foreground && ::web.isInitialized) {
+                    web.evaluateJavascript("window.dispatchEvent(new Event('online')); if(window.PaperInShotRefresh)window.PaperInShotRefresh()", null)
+                }
+            }
+        }
+    }
     private var lastWritten: String? = null
     private fun automaticBackupFile(): File? {
         val dirs = getExternalFilesDirs(null).filterNotNull()
@@ -98,6 +113,8 @@ class MainActivity : ComponentActivity() {
         setContentView(web)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        web.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        web.settings.databaseEnabled = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
         web.settings.setSupportMultipleWindows(false)
@@ -142,13 +159,21 @@ class MainActivity : ComponentActivity() {
                 })()""", null)
             }
         }
+        try { connectivity.registerDefaultNetworkCallback(networkCallback) } catch (_: Exception) { }
         web.loadUrl(site)
     }
     override fun onResume() {
         super.onResume()
-        if (::web.isInitialized) web.evaluateJavascript("window.PaperInShotBackup?.sync()", null)
+        foreground = true
+        if (::web.isInitialized) web.evaluateJavascript("window.PaperInShotBackup?.sync(); window.PaperInShotRefresh?.()", null)
     }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
-    override fun onDestroy() { web.destroy(); executor.shutdown(); super.onDestroy() }
+    override fun onPause() { foreground = false; super.onPause() }
+    override fun onDestroy() {
+        try { connectivity.unregisterNetworkCallback(networkCallback) } catch (_: Exception) { }
+        web.destroy()
+        executor.shutdown()
+        super.onDestroy()
+    }
 }
