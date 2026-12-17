@@ -7,7 +7,7 @@ on:
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,8 +28,19 @@ jobs:
       - name: Build debug APK
         working-directory: android-app
         run: gradle :app:assembleDebug --no-daemon
+      - name: Prepare direct-download APK
+        run: cp android-app/app/build/outputs/apk/debug/app-debug.apk PaperInShot.apk
       - uses: actions/upload-artifact@v4
         with:
           name: PaperInShot-Android-debug-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          path: PaperInShot.apk
           if-no-files-found: error
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest PaperInShot.apk --clobber
+          else
+            gh release create android-latest PaperInShot.apk --title "PaperInShot Android (debug)" --notes "Automatically built Android debug APK from main. Install manually; not a production-signed release." --prerelease --target "$GITHUB_SHA"
+          fi
