@@ -136,16 +136,16 @@ function paperConcepts() {
   const seen = new Set(S.concepts.map(x => x.title.toLowerCase()));
   const out = [];
   for (const p of papers.slice().sort(discoveryCompare)) {
-    if (out.length >= 36) break;
-    const abstract = String(p.abstract).replace(/\\s+/g, ' ').trim();
+    if (out.length >= 120) break;
+    const abstract = String(p.abstract).replace(/\s+/g, ' ').trim();
     const sentences = abstract.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
-    const method = sentences.filter(x => /\\b(propos|introduc|present|develop|framework|architect|pipeline|module|encoder|decoder|transformer|network|training|attention|feature|fusion)\\b/i.test(x)).slice(0, 4).map(x => x.trim());
+    const method = sentences.filter(x => /\b(propos\w*|introduc\w*|present\w*|develop\w*|framework|architect\w*|pipeline|module|encoder|decoder|transformer|network|training|attention|feature|fusion)\b/i.test(x)).slice(0, 4).map(x => x.trim());
     if (method.length < 2 || abstract.length < 180) continue;
     const title = 'Inside the method: ' + p.title;
     if (seen.has(title.toLowerCase())) continue;
     seen.add(title.toLowerCase());
-    const result = sentences.find(x => /\\b(result|experiment|outperform|improv|achiev|benchmark|evaluat)\\b/i.test(x));
-    const novelty = sentences.find(x => /\\b(propos|introduc|novel|present|develop)\\b/i.test(x));
+    const result = sentences.find(x => /\b(result\w*|experiment\w*|outperform\w*|improv\w*|achiev\w*|benchmark\w*|evaluat\w*)\b/i.test(x));
+    const novelty = sentences.find(x => /\b(propos\w*|introduc\w*|novel\w*|present\w*|develop\w*)\b/i.test(x));
     const slides = [
       { title: 'Concept overview', icon: '📖', text: sentences.slice(0, 2).join(' ').trim() },
       { title: 'Method architecture · visual pipeline', icon: '🏗️', flow: method.map(x => x.length > 220 ? x.slice(0, 217) + '…' : x) },
