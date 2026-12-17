@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith(site)) return
+                view.evaluateJavascript("""(function(){const b=document.getElementById("downloadAndroid");if(b)b.remove();})()""", null)
                 if (!restored) {
                     restored = true
                     executor.execute {
