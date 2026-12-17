@@ -112,6 +112,7 @@ function markDown(host, mins) {
   try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch (e) {}
 }
 RR.hostDown = u => (down[hostOf(u)] || 0) > Date.now();
+RR.resetDown = () => { Object.keys(down).forEach(k => delete down[k]); RR.netFail = false; RR.oaLimited = false; try { sessionStorage.removeItem(DOWN_KEY); } catch (e) {} };
 RR.netOk = false;   // a third-party request succeeded
 RR.netFail = false; // a third-party request failed or was skipped
 RR.fromCache = false;

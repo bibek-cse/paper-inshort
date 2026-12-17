@@ -1207,7 +1207,7 @@ function wire() {
     pullBusy = true; pullLast = Date.now();
     pullIndicator.classList.add('busy');
     pullShow(100, 'Fetching latest papers…');
-    try { await sync(true, false); }
+    try { RR.resetDown(); await sync(true, false); }
     catch (e) { toast('Could not refresh papers. Please try again.'); }
     finally { pullBusy = false; pullIndicator.classList.remove('busy'); pullShow(0, 'Pull to refresh'); }
   }, {passive:true});
@@ -1237,7 +1237,7 @@ function wire() {
     const dx = e.changedTouches[0].clientX - lx, dy = e.changedTouches[0].clientY - ly; lx = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1); else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 2) zb.classList.add('hidden'); }, { passive: true });
   window.addEventListener('popstate', () => { const m = location.hash.match(/^#\/r\/(.+)/); if (m) { if (!S.deck || S.deck.it.id !== decodeURIComponent(m[1])) openById(decodeURIComponent(m[1])); } else if (S.deck) closeDeck(false); });
-  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); sync(true); });
+  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); sync(true); });
   $('#btnSearch').addEventListener('click', () => openSearch());
   $('#btnSettings').addEventListener('click', () => { renderSettings(); $('#settingsSheet').classList.remove('hidden'); });
   $('#searchSheet').addEventListener('click', onSearchClick);
