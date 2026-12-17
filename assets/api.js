@@ -309,6 +309,25 @@ RR.europePmcSearch = async (q, domain) => {
     doi: w.doi, url: w.doi ? 'https://doi.org/' + w.doi : 'https://europepmc.org/article/' + w.source + '/' + w.id
   }, 'Europe PMC', domain));
 };
+RR.arxivSearch = async (q, domain) => {
+  // Public arXiv Atom API. Browser CORS availability is provider-controlled;
+  // failure is isolated and other free providers remain usable.
+  const terms = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 5);
+  const search = terms.map(w => 'all:' + w.replace(/[^a-zA-Z0-9_-]/g, '')).filter(x => x.length > 4).join('+OR+');
+  const url = 'https://export.arxiv.org/api/query?search_query=' + search + '&start=0&max_results=70&sortBy=submittedDate&sortOrder=descending';
+  const xml = await RR.text(url, {}, 14000);
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('Invalid arXiv Atom response');
+  return [...doc.getElementsByTagName('entry')].map(e => {
+    const val = tag => e.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
+    const link = val('id'), id = link.split('/').pop();
+    const authors = [...e.getElementsByTagName('author')].map(a => a.getElementsByTagName('name')[0]?.textContent || '').join(', ');
+    return fallbackPaper({id, title: val('title').replace(/\\s+/g, ' '),
+      abstract: val('summary').replace(/\\s+/g, ' '), date: val('published').slice(0, 10),
+      authors, venue: 'arXiv', url: link, pdf: 'https://arxiv.org/pdf/' + id}, 'arXiv', domain);
+  });
+};
+RR.googleScholarUrl = query => 'https://scholar.google.com/scholar?' + new URLSearchParams({q: query});
 RR.dblpSearch = async (q, domain) => {
   const term = q.replace(/"[^"]*"|\\bOR\\b/g, ' ').split(/\\s+/).filter(w => w.length > 3).slice(0, 6).join(' ');
   const url = 'https://dblp.org/search/publ/api?' + new URLSearchParams({q: term, h: 100, format: 'json'});
@@ -345,7 +364,7 @@ async function collect(q, domain, months = 24) {
   // Diversify sources without overwhelming public APIs: use fallbacks when primary coverage is thin.
   if (top.length < 30) {
     const alternatives = await Promise.allSettled([
-      RR.semanticSearch(q, domain), RR.europePmcSearch(q, domain), RR.dblpSearch(q, domain)
+      RR.semanticSearch(q, domain), RR.europePmcSearch(q, domain), RR.dblpSearch(q, domain), RR.arxivSearch(q, domain)
     ]);
     alternatives.forEach(r => { if (r.status === 'fulfilled') r.value.forEach(add); });
   }
