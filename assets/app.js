@@ -295,31 +295,64 @@ async function deadlineBanner() {
 // ---------------------------------------------------------------- deck
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
-  S.deck = { it, i: 0, sum: base, fig: undefined, figSel: null, explain: null, s2: null, crops: {} };
+  const dk = { it, i: 0, sum: base, fig: undefined, figSel: null, explain: null, s2: null, crops: {}, ready: it.type !== 'paper', related: [] };
+  S.deck = dk;
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
   const d = D[it.domain] || D.cv;
   $('#deckDomain').textContent = `${KIND[it.type] || ''} · ${d.label}`;
   $('#deckDomain').style.background = `linear-gradient(90deg,${d.grad[0]},${d.grad[1]})`;
   $('#deck').classList.remove('hidden');
   if (push) history.pushState({}, '', '#/r/' + encodeURIComponent(it.id));
-  build(); show(); if (it.type === 'paper') enrich(it);
-}
-async function enrich(it) {
-  const dk = S.deck, refresh = () => { if (S.deck === dk) { build(); show(); } };
-  const relP = RR.s2(it).catch(() => null).then(s2 => RR.related(it, s2?.s2id)).then(r => { if (S.deck !== dk) return; r.forEach(x => { S.extra[x.id] = x; }); dk.related = r; refresh(); }).catch(() => { dk.related = []; refresh(); });
-  RR.s2(it).then(s => { if (S.deck !== dk || !s) return; dk.s2 = s; if (s.tldr && !RR.hasLLM() && !it.slides) dk.sum = { ...RR.quickSummary(it, s.tldr), tldr: s.tldr }; if (!it.pdf && s.pdf) it.pdf = s.pdf; refresh(); }).catch(() => {});
-  const figP = RR.figures(it).then(async f => {
-    if (S.deck !== dk) return f;
-    if (f) await Promise.all(f.figs.flatMap(g => g.srcs || [g.src]).slice(0, 12).map(async u => { dk.crops[u] = await RR.cropFigure(u); }));
-    dk.fig = f || null;
-    if (!f) dk.text = await RR.paperText(it).catch(() => null); // no arXiv HTML → read the open PDF as text
-    refresh(); return f;
-  }).catch(() => { dk.fig = null; dk.text = null; refresh(); });
-  if (RR.hasLLM() && !it.slides && it.abstract) {
-    dk.aiLoading = true; refresh();
-    try { const f = await figP; dk.sum = await RR.aiSummary(it, f?.method || ''); } catch (e) { toast('AI summary failed — showing quick summary'); }
-    dk.aiLoading = false; refresh();
+  if (dk.ready) { build(); show(); }
+  else {
+    $('#deckStage').innerHTML = '<div class="slide"><div class="loader" role="status" aria-live="polite">Preparing complete slides, abstract and figures…</div></div>';
+    $('#deckProgress').innerHTML = '';
+    $('#deckCount').textContent = 'Preparing…';
+    enrich(it, dk);
   }
+}
+async function enrich(it, dk) {
+  // Assemble the deck off-screen. Never replace a visible slide as asynchronous
+  // metadata, figures, full text or AI results arrive.
+  const s2P = RR.s2(it).catch(() => null);
+  const figP = RR.figures(it).catch(() => null);
+  const relatedP = s2P.then(s => RR.related(it, s?.s2id)).catch(() => []);
+  const [s2, fig, related] = await Promise.all([s2P, figP, relatedP]);
+  if (S.deck !== dk) return;
+  dk.s2 = s2;
+  if (s2?.pdf && !it.pdf) it.pdf = s2.pdf;
+  if (s2?.tldr && !RR.hasLLM() && !it.slides)
+    dk.sum = { ...RR.quickSummary(it, s2.tldr), tldr: s2.tldr };
+  dk.fig = fig;
+  dk.related = related || [];
+  dk.related.forEach(x => { S.extra[x.id] = x; });
+  if (!fig) dk.text = await RR.paperText(it).catch(() => null);
+  if (S.deck !== dk) return;
+  if (fig) {
+    const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 12))];
+    await Promise.all(urls.map(async u => {
+      try { dk.crops[u] = await RR.cropFigure(u); } catch (e) { dk.crops[u] = u; }
+    }));
+  }
+  if (S.deck !== dk) return;
+  if (RR.hasLLM() && !it.slides && it.abstract) {
+    try { dk.sum = await RR.aiSummary(it, fig?.method || ''); }
+    catch (e) { /* Retain the complete deterministic summary on AI failure. */ }
+  }
+  if (S.deck !== dk) return;
+  build();
+  // Preload figure images before revealing the finished slide deck.
+  const urls = fig ? [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).map(u => dk.crops[u] || u).filter(Boolean).slice(0, 12))] : [];
+  await Promise.all(urls.map(u => new Promise(resolve => {
+    const img = new Image();
+    img.onload = img.onerror = resolve;
+    img.referrerPolicy = 'no-referrer';
+    img.src = u;
+    if (img.complete) resolve();
+  })));
+  if (S.deck !== dk) return;
+  dk.ready = true;
+  show();
 }
 function build() {
   const dk = S.deck, { it, sum } = dk, isPaper = it.type === 'paper';
@@ -341,7 +374,7 @@ function build() {
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
 }
 function closeDeck(pop = true) { $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; if (pop && location.hash.startsWith('#/r/')) history.back(); }
-function step(d) { const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; show(); }
+function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
 const flow = a => a?.length ? `<div class="flow">${a.map((f, k) => (k ? '<div class="arrow">↓</div>' : '') + `<div>${rich(f)}</div>`).join('')}</div>` : '';
 
@@ -485,7 +518,7 @@ function srcSlide(num) {
   </div>`;
 }
 function show() {
-  const dk = S.deck; if (!dk) return;
+  const dk = S.deck; if (!dk || !dk.ready) return;
   const { slides, i } = dk, st = $('#deckStage'), prev = st.querySelector('.slide')?.scrollTop || 0, same = st.dataset.i == i;
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
