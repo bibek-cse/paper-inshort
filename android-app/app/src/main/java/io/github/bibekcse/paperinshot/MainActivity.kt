@@ -80,6 +80,12 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) { }
             }
         }
+        @JavascriptInterface fun openLatestApk() {
+            runOnUiThread {
+                val url = Uri.parse("https://github.com/bibek-cse/paper-inshort/releases/download/android-latest/PaperInShot.apk")
+                try { startActivity(Intent(Intent.ACTION_VIEW, url)) } catch (_: Exception) { }
+            }
+        }
         @JavascriptInterface fun isBackupConfigured(): Boolean = prefs.contains("folder")
         @JavascriptInterface fun selectBackupFolder() {
             runOnUiThread { selectFolder.launch(null) }
