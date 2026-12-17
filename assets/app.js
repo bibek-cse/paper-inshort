@@ -140,17 +140,41 @@ const feedVisit = (() => {
     return n;
   } catch (e) { return Math.floor(Date.now() / 60000); }
 })();
+function venuePriority(it) {
+  if (it.type !== 'paper') return 0;
+  const venue = [it.venueShort, it.venue].filter(Boolean).join(' ').toUpperCase();
+  const elite = /\\b(CVPR|ICLR|IJCAI|ICCV|NeurIPS|ICML|AAAI|ECCV|ACL|EMNLP|SIGGRAPH|ACM MM|ACMMM|TPAMI|T-PAMI|JMLR|TMLR)\\b/i.test(venue);
+  const tier = String(it.tier || '').toUpperCase();
+  return elite || /^(A\\*|A-STAR|A\\+)$/.test(tier) ? 2 : /^(A|Q1)$/.test(tier) ? 1 : 0;
+}
+function publicationYear(it) {
+  const year = Number(it.year) || Number(String(it.date || '').slice(0, 4));
+  return Number.isFinite(year) ? year : 0;
+}
+function discoveryCompare(a, b) {
+  const year = new Date().getFullYear();
+  const pa = venuePriority(a), pb = venuePriority(b);
+  if (pa !== pb) return pb - pa;
+  const ya = publicationYear(a), yb = publicationYear(b);
+  const currentA = ya === year ? 1 : 0, currentB = yb === year ? 1 : 0;
+  if (currentA !== currentB) return currentB - currentA;
+  return yb - ya || (!!b.isNew - !!a.isNew) || (b.date || '').localeCompare(a.date || '');
+}
 function rotateDiscovery(items) {
   if (items.length < 2) return items;
-  // Keep high-ranked papers prominent, but vary which one appears first.
-  const windowSize = Math.min(items.length, 12);
-  const shift = feedVisit % windowSize;
-  return [...items.slice(shift, windowSize), ...items.slice(0, shift), ...items.slice(windowSize)];
+  // Rotate only inside the same venue-priority and publication-year cohort.
+  // A refresh must not push a lower-tier or older paper above current top-tier work.
+  const first = items[0], year = publicationYear(first), tier = venuePriority(first);
+  let n = 0;
+  while (n < items.length && n < 12 && publicationYear(items[n]) === year && venuePriority(items[n]) === tier) n++;
+  if (n < 2) return items;
+  const shift = feedVisit % n;
+  return [...items.slice(shift, n), ...items.slice(0, shift), ...items.slice(n)];
 }
 function list() {
   const inD = x => !S.domain || x.domain === S.domain;
   switch (S.tab) {
-    case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort((a, b) => (!!b.isNew - !!a.isNew) || (b.date || '').localeCompare(a.date || ''))); }
+    case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort(discoveryCompare)); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
     case 'concept': return S.concepts.filter(inD);
     case 'saved': return Object.values(S.profile.saved).filter(inD);
@@ -159,7 +183,7 @@ function list() {
       const b = { paper: [], idea: [], concept: [] }; sc.forEach(o => (b[o.x.type] || b.paper).push(o));
       const order = ['paper', 'paper', 'paper', 'idea', 'paper', 'paper', 'concept'], out = [];
       for (let k = 0; out.length < sc.length && k < sc.length * 8; k++) { const q = b[order[k % order.length]]; if (q.length) out.push(q.shift()); }
-      return rotateDiscovery(out);
+      return rotateDiscovery(out.sort((a, b) => discoveryCompare(a.x, b.x) || b.s - a.s));
     }
   }
 }
