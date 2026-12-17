@@ -457,6 +457,54 @@ function openDeck(it, push = true) {
   show();
   if (it.type === 'paper' && !cached) enrich(it, dk);
   if (it.type === 'concept' && it.sourcePaperId) enrichConceptFigures(it, dk);
+  if (it.type === 'concept') enrichConceptImage(it, dk);
+}
+async function enrichConceptImage(it, dk) {
+  const query = String(it.title || '').replace(/[—:].*$/, '').trim();
+  if (!query || query.length < 4) return;
+  const key = 'concept-image-v1:' + query.toLowerCase();
+  let result = RR.cache.get(key, 24 * 7);
+  if (!result) {
+    try {
+      // Wikimedia Commons provides public file metadata, licensing and thumbnail URLs.
+      // Search results are candidates, not proof that an image is the exact architecture.
+      const api = new URL('https://commons.wikimedia.org/w/api.php');
+      api.searchParams.set('action', 'query');
+      api.searchParams.set('generator', 'search');
+      api.searchParams.set('gsrsearch', 'filetype:bitmap ' + query + ' diagram');
+      api.searchParams.set('gsrnamespace', '6');
+      api.searchParams.set('gsrlimit', '12');
+      api.searchParams.set('prop', 'imageinfo');
+      api.searchParams.set('iiprop', 'url|extmetadata|mime');
+      api.searchParams.set('iiurlwidth', '1100');
+      api.searchParams.set('format', 'json');
+      api.searchParams.set('origin', '*');
+      const response = await fetch(api.toString(), { signal: AbortSignal.timeout(9000) });
+      if (!response.ok) return;
+      const json = await response.json();
+      const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 3);
+      const candidates = Object.values(json.query?.pages || {}).map(page => {
+        const info = page.imageinfo?.[0], meta = info?.extmetadata || {};
+        const title = String(page.title || '').toLowerCase();
+        const score = words.filter(w => title.includes(w)).length;
+        return { score, src: info?.thumburl, page: info?.descriptionurl,
+          license: String(meta.LicenseShortName?.value || ''), title: page.title,
+          mime: info?.mime };
+      }).filter(x => x.src?.startsWith('https://') && x.page?.startsWith('https://') &&
+        x.mime?.startsWith('image/') && x.score >= Math.max(1, Math.ceil(words.length * .65)) &&
+        !/\b(logo|icon|portrait|photograph|screenshot)\b/i.test(x.title));
+      candidates.sort((a,b) => b.score - a.score);
+      result = candidates[0] || { none: true };
+      RR.cache.set(key, result);
+    } catch (e) { return; }
+  }
+  if (S.deck !== dk || !result?.src) return;
+  dk.conceptImage = result;
+  const active = dk.slides?.[dk.i];
+  build();
+  const at = dk.slides.findIndex(x => x.type === 'concept-image');
+  if (active?.type === 'concept-image') dk.i = at;
+  if (dk.i === 0 || active?.type === 'concept-image') show();
 }
 async function enrichConceptFigures(it, dk) {
   const paper = findItem(it.sourcePaperId);
@@ -552,6 +600,9 @@ function build() {
     if (isPaper) { const i = body.findIndex(s => s.arch); body.splice(0, 0, ...body.splice(i, 1)); }
   }
   let slides = [cover, ...body];
+  if (it.type === 'concept' && dk.conceptImage?.src) {
+    slides.splice(1, 0, { type: 'concept-image', image: dk.conceptImage });
+  }
   if (it.type === 'concept' && it.sourcePaperId && dk.fig?.figs?.length) {
     const figures = dk.fig.figs.filter(x => x && (x.src || x.srcs?.length)).slice(0, 12);
     const arch = dk.fig.arch && figures.find(x => x.n === dk.fig.arch.n);
@@ -612,6 +663,10 @@ function slideHTML(s, i, n) {
       ${dk.sum.by ? `<p class="hint small">Summary: ${esc(dk.sum.by)}</p>` : ''}</div>`;
   }
   const head = `${num}<h3><span class="ico">${esc(s.icon || '•')}</span>${esc(s.title)}</h3>`;
+  if (s.type === 'concept-image') {
+    const im = s.image;
+    return `<div class="slide">${head}<figure class="concept-source-image"><img src="${esc(im.src)}" alt="${esc(im.title)}" loading="lazy" referrerpolicy="no-referrer"><figcaption>Wikimedia Commons search result · ${esc(im.title)} · ${esc(im.license || 'Check license')}</figcaption></figure>${A(im.page, 'View image, source and license ↗', 'mini-btn')}<p class="hint small">Related visual reference; not verified as the original paper architecture.</p></div>`;
+  }
   if (s.type === 'related') {
     const r = dk.related;
     return `<div class="slide">${head}${r === undefined ? '<div class="shimmer"></div><p class="hint small">Finding similar papers live…</p>'
