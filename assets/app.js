@@ -286,26 +286,10 @@ function heroHTML(it) {
 }
 function conceptCard(it) {
   const d = D[it.domain] || D.cv;
-  const slides = it.slides || [];
-  const flow = slides.find(x => Array.isArray(x.flow) && x.flow.length >= 2)?.flow || [];
-  const cached = it.sourcePaperId ? RR.cache.get('concept-fig-v1:' + it.sourcePaperId, 24 * 14) : null;
-  const figure = cached?.arch || cached?.figs?.[0];
-  const src = figure?.src || figure?.srcs?.[0];
-  const shortTitle = String(it.title || '').replace(/^Inside the method:\s*/i, '');
-  const terms = shortTitle.split(/\s+/).slice(0, 5).join(' ');
-  const visual = src
-    ? `<img class="concept-art" src="${esc(src)}" alt="Figure from source paper" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
-    : flow.length
-      ? `<div class="concept-diagram concept-flow">${flow.slice(0, 3).map((x, i) => {
-          const label = String(x).replace(/^[0-9.\s-]+/, '').replace(/[.!?].*$/, '').trim();
-          const words = label.split(/\s+/).slice(0, 7).join(' ');
-          return `<div class="concept-node concept-step"><span class="concept-stepno">0${i + 1}</span><span class="concept-steptxt">${esc(words || 'Method stage')}</span></div>`;
-        }).join('<span class="concept-arrow">↓</span>')}</div>`
-      : `<div class="concept-symbol">${esc(terms.length < 30 ? terms : (it.tags || []).slice(0, 2).join(' · ') || d.label)}</div>`;
-  return `<section class="reel concept-tile" data-id="${esc(it.id)}" style="--g1:${d.grad[0]};--g2:${d.grad[1]}"><article class="card concept-card">
-    <div class="concept-artwrap" data-open>${visual}</div>
-    <div class="concept-caption" data-open><span class="concept-kicker">${esc(d.label)} · ${it.paperDerived ? 'Paper concept' : it.type === 'idea' ? 'Research idea' : 'Learn visually'}</span><h2>${esc(shortTitle)}</h2>
-    <p>${esc(String(it.inshort || '').slice(0, 135))}</p><span class="concept-open">Explore concept ↗</span></div>
+  const title = String(it.title || '').replace(/^Inside the method:\s*/i, '');
+  const short = title.split(/[—:]/)[0].trim();
+  return `<section class="reel concept-tile" data-id="${esc(it.id)}" style="--g1:${d.grad[0]};--g2:${d.grad[1]}"><article class="card concept-card concept-textonly" data-open>
+    <div class="concept-caption"><span class="concept-kicker">${esc(d.label)}</span><h2>${esc(short)}</h2></div>
   </article></section>`;
 }
 function card(it, why) {
