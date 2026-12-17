@@ -20,7 +20,7 @@ SOURCES = [
 TOPICS = re.compile(r"agent|multi.agent|reasoning|diffusion|vision.language|multimodal|speech|audio|deepfake|watermark|retriev|transformer|evaluation|benchmark|embedding|contrastive|foundation model|robot|alignment|inference|video|generation", re.I)
 NS = {"atom": "http://www.w3.org/2005/Atom"}
 def clean(value):
-    return re.sub(r"\\s+", " ", re.sub(r"<[^>]*>", " ", value or "")).strip()
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", value or "")).strip()
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "PaperInShotConceptBot/1.0 (GitHub Actions; RSS reader)"})
     with urllib.request.urlopen(req, timeout=18) as response:
