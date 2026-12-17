@@ -638,6 +638,10 @@ function slideHTML(s, i, n) {
   if (s.type === 'limits') return `<div class="slide">${head}${s.text ? `<div class="bubble warn">${rich(s.text)}</div><p class="hint small">${s.from === 'paper' ? 'From the paper’s own limitations / future-work text.' : 'AI-extracted from the abstract — check the paper.'}</p>`
     : `<p>The open text doesn’t state limitations explicitly. Good questions to ask while reading:</p><ul><li>Does it work on unseen generators / datasets?</li><li>Is it robust to compression, resizing and other real-world edits?</li><li>What does it cost (compute, data, labels)?</li></ul>`}</div>`;
   if (s.type === 'conclusion') return `<div class="slide">${head}<div class="explain"><blockquote>${rich(s.text)}</blockquote></div><p class="hint small">From the conclusion of ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')}</p></div>`;
+  if (s.resourceUrl) {
+    const url = /^https:\/\//.test(s.resourceUrl) ? s.resourceUrl : '';
+    return `<div class="slide">${head}<p>${rich(s.text || '')}</p>${url ? A(url, esc(s.resourceLabel || 'Open learning resource') + ' ↗', 'mini-btn') : ''}<p class="hint small">External resource · opens the provider website. Course access and pricing are controlled by the provider.</p></div>`;
+  }
   if (s.type === 'hook') return `<div class="slide hook">${num}<div class="hook-ico">${esc(s.icon)}</div><div class="hook-k">${esc(s.title)}</div>
     <p class="hook-prob">${rich(s.problem)}</p><h3 class="hook-q">${esc(s.question)}</h3>${s.sub ? `<p class="hook-sub">${rich(s.sub)}</p>` : ''}<p class="hint small">Tap → to see how the paper answers it</p></div>`;
   if (s.type === 'versus') return `<div class="slide">${head}<div class="versus"><div class="vs-l"><b>${esc(s.left.h)}</b><p>${rich(s.left.t)}</p></div>
