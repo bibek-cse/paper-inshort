@@ -1056,7 +1056,7 @@ function renderSettings() {
       <label class="toggle"><input type="checkbox" id="remember" ${s.rememberKeys ? 'checked' : ''}> Remember keys on this device (otherwise cleared when the tab closes)</label>
     </details>
     <details><summary><h4>⚡ API limits (optional)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key', 'password')}${fld('jinaKey', 'Jina Reader key (more figure lookups)', 'password')}</details>
-    <button class="install-btn" id="forceUpdate">⟳ Update app to the latest version</button>
+    <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
     <p class="hint small">Sources: OpenAlex · Crossref · Semantic Scholar · arXiv · ccf-deadlines. Tiers: CORE via ccf-deadlines.</p>
     <div class="about"><b>About</b><br>PaperInShot — design, code, icon and curated content © ${OWNER.year} ${OWNER.name} (@${OWNER.gh}). All rights reserved. Copying, re-hosting or redistributing this app or its code without written permission is not allowed. Paper metadata belongs to its publishers and authors.</div>${COPY}`;
@@ -1077,7 +1077,14 @@ function onSettingsClick(e) {
   const ac = t.closest('[data-accent]'); if (ac) { s.accent = ac.dataset.accent; RR.saveSettings(); applyTheme(); return renderSettings(); }
   const term = t.closest('[data-term]'); if (term) { delete S.profile.terms[term.dataset.term]; saveProfile(); return renderSettings(); }
   if (t.id === 'clearCache') { RR.cache.clear(); sessionStorage.removeItem('rr_net'); S.byDomain = {}; S.ddl = null; toast('Cache cleared'); sync(true); }
-  if (t.id === 'forceUpdate') {   // get the newest app version: drop the offline copy + cached paper data, then reload
+  if (t.id === 'forceUpdate') {
+    // Native Android shell needs an APK installer for binary updates; web content reloads directly.
+    if (window.PaperInShotNative && typeof window.PaperInShotNative.openLatestApk === 'function') {
+      toast('Opening latest Android update. Confirm installation when Android asks.');
+      window.PaperInShotNative.openLatestApk();
+      return;
+    }
+    // get the newest web version: drop the offline copy + cached paper data, then reload
     toast('Updating to the latest version…'); RR.cache.clear();
     Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))])
       .catch(() => {}).finally(() => location.reload());
