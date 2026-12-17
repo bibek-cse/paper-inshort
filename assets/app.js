@@ -390,7 +390,19 @@ function build() {
     if (isPaper) { const i = body.findIndex(s => s.arch); body.splice(0, 0, ...body.splice(i, 1)); }
   }
   const slides = [cover, ...body];
-  if (isPaper && dk.fig && dk.fig.figs.length > 1 && !slides.some(s => s.gallery)) slides.push({ gallery: true });
+  if (isPaper && dk.fig?.figs?.length) {
+    // Visual-first discovery: show a browsable figure overview immediately
+    // after the cover, while preserving every detailed story slide.
+    if (dk.fig.figs.length > 1 && !slides.some(s => s.gallery))
+      slides.splice(1, 0, { gallery: true });
+    // Guarantee one dedicated, full-screen architecture figure even for
+    // hand-written/classic decks that don't use RR.story.
+    if (dk.fig.arch && !slides.some(s => s.type === 'figfull' && s.fig?.n === dk.fig.arch.n))
+      slides.splice(dk.fig.figs.length > 1 ? 2 : 1, 0, {
+        type: 'figfull', fig: dk.fig.arch, kicker: 'Architecture · full view',
+        note: dk.fig.ctxOf?.[dk.fig.arch.n] || ''
+      });
+  }
   if (isPaper && !slides.some(s => s.type === 'related')) slides.push({ type: 'related', icon: '🔗', title: 'Related & SOTA papers' });
   if (isPaper || it.url) slides.push({ src: true });
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
