@@ -284,7 +284,28 @@ function heroHTML(it) {
     <span class="rm-kind">${esc(KIND[it.type] || it.type)} · ${esc(d.label)}</span>
     <ol>${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>`;
 }
+function conceptCard(it) {
+  const d = D[it.domain] || D.cv;
+  const slides = it.slides || [];
+  const flow = slides.find(x => Array.isArray(x.flow) && x.flow.length >= 2)?.flow || [];
+  const cached = it.sourcePaperId ? RR.cache.get('concept-fig-v1:' + it.sourcePaperId, 24 * 14) : null;
+  const figure = cached?.arch || cached?.figs?.[0];
+  const src = figure?.src || figure?.srcs?.[0];
+  const shortTitle = String(it.title || '').replace(/^Inside the method:\s*/i, '');
+  const terms = shortTitle.split(/\s+/).slice(0, 5).join(' ');
+  const visual = src
+    ? `<img class="concept-art" src="${esc(src)}" alt="Figure from source paper" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : flow.length
+      ? `<div class="concept-diagram">${flow.slice(0, 4).map((x, i) => `<div class="concept-node"><span>${i + 1}</span>${esc(String(x).slice(0, 95))}</div>`).join('<span class="concept-arrow">↓</span>')}</div>`
+      : `<div class="concept-symbol">${esc(terms.length < 30 ? terms : (it.tags || []).slice(0, 2).join(' · ') || d.label)}</div>`;
+  return `<section class="reel concept-tile" data-id="${esc(it.id)}" style="--g1:${d.grad[0]};--g2:${d.grad[1]}"><article class="card concept-card">
+    <div class="concept-artwrap" data-open>${visual}</div>
+    <div class="concept-caption" data-open><span class="concept-kicker">${esc(d.label)} · ${it.paperDerived ? 'Paper concept' : it.type === 'idea' ? 'Research idea' : 'Learn visually'}</span><h2>${esc(shortTitle)}</h2>
+    <p>${esc(String(it.inshort || '').slice(0, 135))}</p><span class="concept-open">Explore concept ↗</span></div>
+  </article></section>`;
+}
 function card(it, why) {
+  if (S.tab === 'concept' && it.type !== 'paper') return conceptCard(it);
   const liked = S.profile.liked.includes(it.id), saved = !!S.profile.saved[it.id], src = it.type === 'paper' ? RR.sourceOf(it) : null;
   return `<section class="reel" data-id="${esc(it.id)}"><article class="card">
     ${heroHTML(it)}
@@ -305,7 +326,8 @@ function card(it, why) {
     </div></article></section>`;
 }
 function render() {
-  const feed = $('#feed'); feed.classList.toggle('nosnap', ['deadline', 'sota', 'venue'].includes(S.tab));
+  const feed = $('#feed'); feed.classList.toggle('nosnap', ['deadline', 'sota', 'venue', 'concept'].includes(S.tab));
+  feed.classList.toggle('concept-grid', S.tab === 'concept');
   if (S.tab === 'deadline') return renderDeadlines();
   if (S.tab === 'sota') return renderSota();
   if (S.tab === 'venue') return renderVenueTab();
