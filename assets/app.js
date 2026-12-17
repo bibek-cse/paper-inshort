@@ -253,11 +253,13 @@ function list() {
     case 'concept': return [...(S.paperConcepts || []), ...S.concepts, ...S.ideas, ...S.seedIdeas].filter(inD);
     case 'saved': return Object.values(S.profile.saved).filter(inD);
     default: {
-      const sc = [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...(S.paperConcepts || []), ...S.concepts].filter(inD).map(x => ({ x, ...score(x) })).sort((a, b) => b.s - a.s);
-      const b = { paper: [], idea: [], concept: [] }; sc.forEach(o => (b[o.x.type] || b.paper).push(o));
-      const order = ['paper', 'paper', 'paper', 'idea', 'paper', 'paper', 'concept'], out = [];
-      for (let k = 0; out.length < sc.length && k < sc.length * 8; k++) { const q = b[order[k % order.length]]; if (q.length) out.push(q.shift()); }
-      return rotateDiscovery(out.sort((a, b) => discoveryCompare(a.x, b.x) || b.s - a.s));
+      // For You is exclusively a paper discovery feed.
+      // Ideas and educational concepts belong only in the Concepts tab.
+      const papers = [...allPapers(), ...S.classics].filter(x => x.type === 'paper' && inD(x));
+      const unique = [...new Map(papers.map(p => [p.id, p])).values()];
+      return rotateDiscovery(unique.map(x => ({ x, ...score(x) }))
+        .sort((a, b) => discoveryCompare(a.x, b.x) || b.s - a.s));
+
     }
   }
 }
