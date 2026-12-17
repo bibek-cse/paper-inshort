@@ -296,7 +296,7 @@ async function deadlineBanner() {
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get('deck-v2:' + it.id, 24) : null;
+  const cached = it.type === 'paper' ? RR.cache.get('deck-v3:' + it.id, 24) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: it.type !== 'paper' || !!cached, related: cached?.related || [] };
@@ -337,7 +337,9 @@ async function enrich(it, dk) {
     dk.related.forEach(x => { S.extra[x.id] = x; });
     if (dk.ready && dk.slides?.[dk.i]?.type === 'related') show();
   });
-  if (!fig) dk.text = await RR.paperText(it).catch(() => null);
+  // Full paper text may contain the method and novelty missing from an abstract.
+  // Fetch it whenever available rather than only when figure extraction fails.
+  dk.text = await RR.paperText(it).catch(() => null);
   if (S.deck !== dk) return;
   if (fig) {
     const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 12))];
@@ -368,7 +370,7 @@ async function enrich(it, dk) {
   if (S.deck !== dk) return;
   dk.ready = true;
   // Persist metadata/text only; cropped image blobs are session-specific.
-  try { RR.cache.set('deck-v2:' + it.id, {
+  try { RR.cache.set('deck-v3:' + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
