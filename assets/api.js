@@ -114,7 +114,8 @@ function markDown(host, mins) {
 RR.hostDown = u => (down[hostOf(u)] || 0) > Date.now();
 RR.netOk = false;   // a third-party request succeeded
 RR.netFail = false; // a third-party request failed or was skipped
-RR.fromCache = false; // papers were served from the fresh (<1 h) local cache
+RR.fromCache = false;
+RR.oaLimited = false; // OpenAlex daily free budget used up (add a free key in ⚙) // papers were served from the fresh (<1 h) local cache
 async function fetchT(url, opts = {}, ms = 20000) {
   const host = hostOf(url);
   if (RR.hostDown(url)) { RR.netFail = true; throw new Error('skipped (temporarily unavailable): ' + host); }
@@ -122,6 +123,7 @@ async function fetchT(url, opts = {}, ms = 20000) {
   try {
     const r = await fetch(url, { ...opts, signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) {
+      if (r.status === 429 && host === 'api.openalex.org') RR.oaLimited = true;
       if (r.status === 429) markDown(host, Math.min(15, Math.max(2, (+r.headers.get('retry-after') || 0) / 60 || 5)));
       else if (r.status === 403 || r.status >= 500) markDown(host, 5);
       throw new Error(r.status + ' ' + url);
@@ -264,10 +266,17 @@ RR.sourceOf = p => {
 };
 RR.searchWorks = async ({ query, months = 24, page = 1, perPage = 100, sort = 'publication_date:desc' }) => {
   const from = new Date(Date.now() - months * 30.4 * 864e5).toISOString().slice(0, 10);
-  const j = await RR.json(`${OA}/works?${oaParams({
-    search: query, filter: `has_abstract:true,from_publication_date:${from}`, sort, 'per-page': perPage, page,
-    select: 'id,doi,display_name,publication_date,authorships,abstract_inverted_index,primary_location,locations,best_oa_location,cited_by_count,open_access,related_works',
-  })}`, {}, 9000);
+  // Title/abstract search (not full text) + core venues + no future-dated records = far less noise per call.
+  // Keyless OpenAlex allows only ~$0.10/day per IP (≈100 searches), so every call has to count.
+  const curated = RR.settings.quality !== 'all' && !RR.settings.preprint;
+  const filter = [`has_abstract:true`, `from_publication_date:${from}`, `to_publication_date:${TODAY()}`];
+  if (curated) filter.push('primary_location.source.is_core:true');
+  const params = { sort, 'per-page': perPage, page,
+    select: 'id,doi,display_name,publication_date,authorships,abstract_inverted_index,primary_location,locations,best_oa_location,cited_by_count,open_access,related_works' };
+  if (sort.startsWith('relevance')) params.search = query;   // relevance sort needs the search parameter
+  else filter.push('title_and_abstract.search:' + query.replace(/,/g, ' '));
+  params.filter = filter.join(',');
+  const j = await RR.json(`${OA}/works?${oaParams(params)}`, {}, 20000);
   return j.results || [];
 };
 
@@ -368,12 +377,12 @@ async function collect(q, domain, months = 24) {
     else if (!allowed || allowed.includes(p.tier)) top.push(p);
   };
   const xr = RR.crossref(q, domain, { rows: 40 }).catch(() => []);
-  const maxPages = campus ? 3 : 2;
+  const maxPages = campus ? 2 : 1;
   for (let page = 1; page <= maxPages; page++) {
     let raw = [];
     try { raw = await RR.searchWorks({ query: q, months, page }); } catch (e) { break; }
     raw.forEach(w => add(RR.fixDate(RR.normalizeWork(w, domain))));
-    if (top.length >= (campus ? 220 : 160) || raw.length < 100) break;
+    if (top.length >= 120 || raw.length < 100) break;
   }
   (await xr).forEach(add);
   // Diversify sources without overwhelming public APIs: use fallbacks when primary coverage is thin.

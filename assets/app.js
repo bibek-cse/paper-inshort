@@ -184,6 +184,7 @@ function showNewPill() {
 function refreshStatus(ok = true) {
   const n = allPapers().length;
   if (!navigator.onLine) return status(`offline · ${n} saved papers`, 'off');
+  if (RR.oaLimited && !RR.settings.oaKey) return status(`OpenAlex free daily limit reached${n ? ` · ${n} saved papers` : ''} · add a free key in ⚙`, 'off');
   if (!RR.netOk && !RR.fromCache && RR.netFail) return status(n ? `paper sources busy · showing ${n} saved papers · tap ⟳` : 'could not reach paper sources · tap ⟳ to retry', 'off');
   if (!ok) return status('connected · no papers retrieved yet · tap ⟳', 'ok');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
@@ -1119,7 +1120,7 @@ function renderSettings() {
       ${fld('llmKey', 'API key', 'password')}${fld('llmModel', 'Model (blank = ' + (s.llm === 'gemini' ? 'gemini-2.5-flash' : 'openrouter/auto') + ')')}${s.llm === 'openai' ? fld('llmBase', 'https base URL') : ''}
       <label class="toggle"><input type="checkbox" id="remember" ${s.rememberKeys ? 'checked' : ''}> Remember keys on this device (otherwise cleared when the tab closes)</label>
     </details>
-    <details><summary><h4>⚡ API limits (optional)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key', 'password')}${fld('jinaKey', 'Jina Reader key (more figure lookups)', 'password')}</details>
+    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('jinaKey', 'Jina Reader key (more figure lookups)', 'password')}</details>
     <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
     <p class="hint small">Sources: OpenAlex · Crossref · Semantic Scholar · arXiv · ccf-deadlines. Tiers: CORE via ccf-deadlines.</p>
