@@ -1107,6 +1107,48 @@ function wire() {
     if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status(navigator.onLine ? 'paper source unavailable · retry' : 'network unavailable', 'off'); } if (!S.deck) render(); }
   });
   $('#feed').addEventListener('click', onFeedClick);
+  // Pull down at the top of the paper feed to refresh, with a circular progress indicator.
+  const feed = $('#feed');
+  const pullIndicator = document.createElement('div');
+  pullIndicator.id = 'paperPullRefresh';
+  pullIndicator.setAttribute('role', 'status');
+  pullIndicator.setAttribute('aria-label', 'Pull to refresh papers');
+  pullIndicator.innerHTML = '<span class="paper-pull-ring"></span><span class="paper-pull-label">Pull to refresh</span>';
+  pullIndicator.style.cssText = 'position:absolute;left:50%;top:8px;transform:translate(-50%,-70px);z-index:20;display:flex;align-items:center;gap:9px;padding:9px 15px;border-radius:24px;background:var(--surface,#20242b);color:var(--text,#fff);box-shadow:0 3px 15px #0003;transition:transform .2s;pointer-events:none;font-size:12px';
+  const pullStyle = document.createElement('style');
+  pullStyle.textContent = '#paperPullRefresh .paper-pull-ring{width:18px;height:18px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block}#paperPullRefresh.busy .paper-pull-ring{animation:paper-pull-spin .75s linear infinite}@keyframes paper-pull-spin{to{transform:rotate(360deg)}}';
+  document.head.appendChild(pullStyle);
+  feed.parentElement.style.position = 'relative';
+  feed.parentElement.appendChild(pullIndicator);
+  let pullY = null, pullReady = false, pullBusy = false, pullLast = 0;
+  const pullShow = (distance, label) => {
+    pullIndicator.style.transform = 'translate(-50%,' + Math.min(12, -70 + distance) + 'px)';
+    pullIndicator.querySelector('.paper-pull-label').textContent = label;
+  };
+  feed.addEventListener('touchstart', e => {
+    pullY = !pullBusy && feed.scrollTop <= 2 && e.touches.length === 1 ? e.touches[0].clientY : null;
+    pullReady = false;
+  }, {passive:true});
+  feed.addEventListener('touchmove', e => {
+    if (pullY === null || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - pullY;
+    if (feed.scrollTop > 2 || dy < 0) { pullY = null; pullShow(0, 'Pull to refresh'); return; }
+    pullReady = dy >= 85;
+    pullShow(Math.min(100, dy * .8), pullReady ? 'Release to refresh' : 'Pull to refresh');
+  }, {passive:true});
+  feed.addEventListener('touchend', async () => {
+    const refresh = pullReady && !pullBusy && Date.now() - pullLast > 12000;
+    pullY = null; pullReady = false;
+    if (!refresh) { if (!pullBusy) pullShow(0, 'Pull to refresh'); return; }
+    pullBusy = true; pullLast = Date.now();
+    pullIndicator.classList.add('busy');
+    pullShow(100, 'Fetching latest papers…');
+    try { await sync(true, false); }
+    catch (e) { toast('Could not refresh papers. Please try again.'); }
+    finally { pullBusy = false; pullIndicator.classList.remove('busy'); pullShow(0, 'Pull to refresh'); }
+  }, {passive:true});
+  feed.addEventListener('touchcancel', () => { pullY = null; pullReady = false; if (!pullBusy) pullShow(0, 'Pull to refresh'); }, {passive:true});
+
   $('#deckClose').addEventListener('click', () => closeDeck());
   $('#deckAsk').addEventListener('click', () => { if (S.deck) openAsk(S.deck.it); });
   $('#deckShare').addEventListener('click', () => { if (S.deck) share(S.deck.it); });
