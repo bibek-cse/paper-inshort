@@ -112,10 +112,8 @@ async function sync(force = false, background = false) {
   syncing = true;
   try {
   if (!background) status('checking network…', 'busy');
-  const before = RR.campus.on;
-  // Campus detection is optional: never let it block paper API access.
+  // Campus lookup is not required for paper fetching.
   RR.detectCampus().catch(() => {});
-  if (RR.campus.on && !before) toast('🎓 Campus network detected — loading full IEEE/ACM feed');
   if (!background) status(RR.campus.on ? 'campus mode · fetching more papers…' : 'fetching live papers…', 'busy');
   const want = S.domain ? [S.domain] : FEED_DOMAINS;
   // Bounded concurrency prevents browser/API saturation. Each completed domain
@@ -1266,7 +1264,7 @@ function guard() {
 async function init() {
   guard(); applyTheme(); renderChips(); wire();
   $('#feed').innerHTML = '<div class="loader"><div class="shimmer big"></div>Fetching today’s top-venue papers…</div>';
-  const [seed, concepts, extras, autoConcepts] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json', 'data/concepts-auto.json'].map(u => RR.json(u).catch(() => ({ items: [] }))));
+  const [seed, concepts, extras, autoConcepts] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json', 'data/concepts-auto.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
   S.classics = seed.items.filter(x => x.type === 'paper'); S.seedIdeas = seed.items.filter(x => x.type === 'idea');
   S.concepts = [...(concepts.items || []), ...(autoConcepts.items || [])]; S.extras = extras.items || [];
   if (RR.hasLLM()) S.ideas = RR.cache.get('ideas:' + new Date().toISOString().slice(0, 10), 24) || [];
