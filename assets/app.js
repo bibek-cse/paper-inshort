@@ -295,7 +295,12 @@ async function deadlineBanner() {
 // ---------------------------------------------------------------- deck
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
-  const dk = { it, i: 0, sum: base, fig: undefined, figSel: null, explain: null, s2: null, crops: {}, ready: it.type !== 'paper', related: [] };
+  // Reuse a completed deck on repeat visits, including on slow connections.
+  const cached = it.type === 'paper' ? RR.cache.get('deck-v2:' + it.id, 24) : null;
+  const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
+    text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
+    crops: {}, ready: it.type !== 'paper' || !!cached, related: cached?.related || [] };
+  dk.related.forEach(x => { S.extra[x.id] = x; });
   S.deck = dk;
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
   const d = D[it.domain] || D.cv;
@@ -352,6 +357,11 @@ async function enrich(it, dk) {
   })));
   if (S.deck !== dk) return;
   dk.ready = true;
+  // Persist metadata/text only; cropped image blobs are session-specific.
+  try { RR.cache.set('deck-v2:' + it.id, {
+    sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
+    related: dk.related.slice(0, 20)
+  }); } catch (e) {}
   show();
 }
 function build() {
