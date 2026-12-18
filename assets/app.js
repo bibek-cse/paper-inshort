@@ -25,7 +25,7 @@ const COPY = `<p class="copyright">© ${OWNER.year} PaperInShot · created by <a
 const ALLOWED_HOSTS = ['bibek-cse.github.io', 'localhost', '127.0.0.1'];
 const FEED_DOMAINS = ['deepfake', 'watermark', 'voice', 'forensics', 'face', 'signature', 'biometrics', 'document', 'architecture'];
 const S = {
-  tab: 'foryou', domain: null, byDomain: {}, interest: [], classics: [], seedIdeas: [], ideas: [], concepts: [], extras: [], sota: null, ddl: null,
+  tab: 'foryou', domain: null, byDomain: {}, interest: [], trending: [], classics: [], seedIdeas: [], ideas: [], concepts: [], extras: [], sota: null, ddl: null,
   profile: load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }), seen: new Set(load('rr_seen', [])), extra: {}, pendingNew: 0, deck: null, lastSync: null, view: [], shown: 0, installEvt: null, relPool: {}, pending: 0,
 };
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
@@ -161,6 +161,7 @@ async function sync(force = false, background = false) {
   };
   await Promise.all(Array.from({length: Math.min(2, want.length)}, worker));
   paint(true);
+  try { S.trending = await RR.hfTrending(); } catch (e) {}   // Hugging Face trending, sorted into your areas
   const ints = topInterests(2);
   if (ints.length) S.interest = (await Promise.allSettled(ints.map(q => RR.queryPapers(q)))).flatMap(r => r.status === 'fulfilled' ? r.value.slice(0, 12) : []);
   // LinkedIn-style freshness: anything not seen before is "new" and floats to the top
@@ -191,7 +192,7 @@ function refreshStatus(ok = true) {
 }
 function allPapers() {
   const seen = new Set(), out = [];
-  [...Object.values(S.byDomain).flat(), ...S.interest].forEach(p => { if (!seen.has(p.id)) { seen.add(p.id); out.push(p); } });
+  [...Object.values(S.byDomain).flat(), ...S.interest, ...S.trending].forEach(p => { if (!seen.has(p.id)) { seen.add(p.id); out.push(p); } });
   return out;
 }
 // Build concise, source-grounded concept lessons from newly fetched papers.
@@ -377,7 +378,7 @@ function card(it, why) {
   return `<section class="reel" data-id="${esc(it.id)}"><article class="card">
     ${heroHTML(it)}
     <div class="body" data-open>
-      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}</div>
+      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}</div>
       <h2>${esc(it.title)}</h2>
       <p class="inshort">${esc(it.inshort || RR.quickSummary(it).inshort)}</p>
       ${why ? `<div class="reasons">● because you follow “${esc(why)}”</div>` : ''}
@@ -1095,6 +1096,14 @@ function onSearchClick(e) {
 }
 
 // ---------------------------------------------------------------- settings
+function sourceRows() {   // live health of every paper source this session
+  return Object.entries(RR.SOURCES).map(([id, src]) => {
+    const st = RR.srcStats[id], needKey = src.key && !RR.settings[src.key];
+    const state = needKey ? ['🔑', 'add key to enable'] : !st ? ['·', RR.fromCache ? 'cached, not called yet' : 'not needed yet']
+      : st.ok ? ['✓', `${st.n} papers${st.fails ? ` · ${st.fails} failed` : ''}`] : ['✗', esc(st.err || 'failed')];
+    return `<div class="src ${needKey ? 'key' : !st ? 'idle' : st.ok ? 'ok' : 'bad'}"><b>${state[0]} ${esc(src.name)}</b><span>${state[1]}</span><small>${esc(src.note)}</small></div>`;
+  }).join('');
+}
 function renderSettings() {
   const s = RR.settings, ints = Object.entries(S.profile.terms).filter(([k]) => !k.startsWith('@')).sort((a, b) => b[1] - a[1]).slice(0, 24);
   const opt = (k, v, l) => `<button class="seg ${s[k] == v ? 'on' : ''}" data-set="${k}" data-val="${v}">${l}</button>`;
@@ -1120,10 +1129,12 @@ function renderSettings() {
       ${fld('llmKey', 'API key', 'password')}${fld('llmModel', 'Model (blank = ' + (s.llm === 'gemini' ? 'gemini-2.5-flash' : 'openrouter/auto') + ')')}${s.llm === 'openai' ? fld('llmBase', 'https base URL') : ''}
       <label class="toggle"><input type="checkbox" id="remember" ${s.rememberKeys ? 'checked' : ''}> Remember keys on this device (otherwise cleared when the tab closes)</label>
     </details>
-    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('jinaKey', 'Jina Reader key (more figure lookups)', 'password')}</details>
+    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('ieeeKey', 'IEEE Xplore API key: free at developer.ieee.org (adds IEEE Transactions abstracts)', 'password')}${fld('s2Key', 'Semantic Scholar API key: free at semanticscholar.org/product/api', 'password')}${fld('jinaKey', 'Jina Reader key (more figure lookups)', 'password')}<p class="hint small">Keys stay on this device and are sent only to their own provider.</p></details>
+    <h4>📡 Paper sources</h4><div class="segs">${opt('trending', 1, '🔥 Hugging Face trending on')}${opt('trending', 0, 'Off')}</div>
+    <div class="srclist">${sourceRows()}</div>
     <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
-    <p class="hint small">Sources: OpenAlex · Crossref · Semantic Scholar · arXiv · ccf-deadlines. Tiers: CORE via ccf-deadlines.</p>
+    <p class="hint small">Papers: OpenAlex · Crossref · OpenReview · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC · arXiv. Deadlines &amp; CORE ranks: ccf-deadlines.</p>
     <div class="about"><b>About</b><br>PaperInShot — design, code, icon and curated content © ${OWNER.year} ${OWNER.name} (@${OWNER.gh}). All rights reserved. Copying, re-hosting or redistributing this app or its code without written permission is not allowed. Paper metadata belongs to its publishers and authors.</div>${COPY}`;
   $('#settingsBody').querySelectorAll('.sw').forEach(b => { b.style.background = b.dataset.c || 'conic-gradient(#ff5a5f,#7c5cff,#00c2a8,#ff5a5f)'; });
 }
@@ -1137,6 +1148,7 @@ function onSettingsClick(e) {
     if (k === 'theme') applyTheme();
     if (['quality', 'preprint', 'campus'].includes(k)) { sessionStorage.removeItem('rr_net'); S.byDomain = {}; S.interest = []; sync(); }
     if (k === 'hero') render();
+    if (k === 'trending') { S.trending = []; RR.cache.set('hf:trend:v1', null); if (v) sync(true, true); else render(); }
     return renderSettings();
   }
   const ac = t.closest('[data-accent]'); if (ac) { s.accent = ac.dataset.accent; RR.saveSettings(); applyTheme(); return renderSettings(); }
@@ -1248,7 +1260,7 @@ function wire() {
   $('#settingsSheet').addEventListener('click', onSettingsClick);
   $('#settingsSheet').addEventListener('change', e => {
     if (e.target.id === 'remember') { RR.settings.rememberKeys = e.target.checked; RR.saveSettings(); return toast(e.target.checked ? 'Keys remembered on this device' : 'Keys kept for this session only'); }
-    const f = e.target.closest('[data-field]'); if (f) { RR.settings[f.dataset.field] = f.value.trim(); RR.saveSettings(); toast('Saved'); }
+    const f = e.target.closest('[data-field]'); if (f) { RR.settings[f.dataset.field] = f.value.trim(); RR.saveSettings(); toast('Saved'); if (/^(oaKey|ieeeKey|s2Key)$/.test(f.dataset.field) && f.value.trim()) { RR.resetDown(); sync(true); } }
   });
   $('#settingsSheet').addEventListener('submit', e => { e.preventDefault(); const v = $('#interestInput').value.trim().toLowerCase(); if (!v) return; S.profile.terms[v] = (S.profile.terms[v] || 0) + 8; tokens(v).forEach(k => S.profile.terms[k] = (S.profile.terms[k] || 0) + 3); saveProfile(); renderSettings(); S.interest = []; sync(); });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; $('#btnInstall').classList.remove('hidden'); });
