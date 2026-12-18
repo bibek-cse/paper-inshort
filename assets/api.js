@@ -141,7 +141,11 @@ async function fetchT(url, opts = {}, ms = 20000) {
   } finally { clearTimeout(t); }
 }
 function once(key, fn) { if (inflight.has(key)) return inflight.get(key); const p = fn().finally(() => inflight.delete(key)); inflight.set(key, p); return p; }
-RR.json = (u, o = {}, ms) => o.method ? fetchT(u, o, ms).then(r => r.json()) : once('j' + u, () => fetchT(u, o, ms).then(r => r.json()));
+const s2Opts = (u, o) => (/api\.semanticscholar\.org/.test(u) && RR.settings.s2Key && !o.headers) ? { ...o, headers: { 'x-api-key': RR.settings.s2Key } } : o;
+RR.json = (u, o = {}, ms) => {
+  o = s2Opts(u, o);
+  return o.method ? fetchT(u, o, ms).then(r => r.json()) : once('j' + u, () => fetchT(u, o, ms).then(r => r.json()));
+};
 RR.text = (u, o = {}, ms) => once('t' + u, () => fetchT(u, o, ms).then(r => r.text()));
 
 // ------------------------------------------------------------------ venue classification
@@ -331,7 +335,7 @@ RR.semanticSearch = async (q, domain) => {
     query: q.split(/\s+OR\s+/i).map(t => t.replace(/"/g, '').trim()).slice(0, 3).join(' | ').slice(0, 180),   // S2 supports | for OR
     limit: 50, fields: 'title,abstract,venue,publicationDate,year,authors,externalIds,openAccessPdf,citationCount,url'
   });
-  const j = await RR.json(url, RR.settings.s2Key ? { headers: { 'x-api-key': RR.settings.s2Key } } : {}, 12000);
+  const j = await RR.json(url, {}, 12000);
   return (j.data || []).map(w => fallbackPaper({
     id: w.paperId, title: w.title, abstract: w.abstract, venue: w.venue,
     date: w.publicationDate || String(w.year || ''), authors: (w.authors || []).map(a => a.name).join(', '),
@@ -350,34 +354,14 @@ RR.europePmcSearch = async (q, domain) => {
     doi: w.doi, url: w.doi ? 'https://doi.org/' + w.doi : 'https://europepmc.org/article/' + w.source + '/' + w.id
   }, 'Europe PMC', domain));
 };
-RR.arxivSearch = async (q, domain) => {
-  // Public arXiv Atom API. Browser CORS availability is provider-controlled;
-  // failure is isolated and other free providers remain usable.
-  const terms = q.replace(/"[^"]*"|\bOR\b/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 5);
-  const search = terms.map(w => 'all:' + w.replace(/[^a-zA-Z0-9_-]/g, '')).filter(x => x.length > 4).join('+OR+');
-  const url = 'https://export.arxiv.org/api/query?search_query=' + search + '&start=0&max_results=70&sortBy=submittedDate&sortOrder=descending';
-  const xml = await RR.text(url, {}, 14000);
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.querySelector('parsererror')) throw new Error('Invalid arXiv Atom response');
-  return [...doc.getElementsByTagName('entry')].map(e => {
-    const val = tag => e.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
-    const link = val('id'), id = link.split('/').pop();
-    const authors = [...e.getElementsByTagName('author')].map(a => a.getElementsByTagName('name')[0]?.textContent || '').join(', ');
-    return fallbackPaper({id, title: val('title').replace(/\s+/g, ' '),
-      abstract: val('summary').replace(/\s+/g, ' '), date: val('published').slice(0, 10),
-      authors, venue: 'arXiv', url: link, pdf: 'https://arxiv.org/pdf/' + id}, 'arXiv', domain);
-  });
-};
 // ------------------------------------------------------------------ more free sources + live source health
 RR.SOURCES = {
   openalex: { name: 'OpenAlex', note: 'main catalogue · a free key in ⚙ gives 10× more' },
   crossref: { name: 'Crossref', note: 'newest IEEE / ACM incl. Early Access' },
-  openreview: { name: 'OpenReview', note: 'accepted ICLR · NeurIPS · TMLR papers' },
   ieee: { name: 'IEEE Xplore', note: 'needs a free key (developer.ieee.org)', key: 'ieeeKey' },
-  s2: { name: 'Semantic Scholar', note: 'works best with a free key' },
+  s2: { name: 'Semantic Scholar', note: 'needs a free key (semanticscholar.org/product/api)', key: 's2Key' },
   hf: { name: 'Hugging Face trending', note: 'community-upvoted AI papers' },
   epmc: { name: 'Europe PMC', note: 'fallback when results are thin' },
-  arxiv: { name: 'arXiv', note: 'fallback when results are thin' },
 };
 RR.srcStats = {};
 RR.track = (id, p) => Promise.resolve(p).then(v => {
@@ -394,22 +378,6 @@ const phrases = q => q.split(/\s+OR\s+/i).map(t => t.replace(/"/g, '').trim()).f
 const authorLine = a => a.slice(0, 4).join(', ') + (a.length > 4 ? ' et al.' : '');
 const lastName = a => String(a[0] || '').split(' ').pop();
 
-/* OpenReview (anonymous public API): accepted ICLR / NeurIPS / TMLR papers */
-RR.openReviewSearch = async (q, domain) => {
-  const kw = RR.DOMAINS[domain]?.kw, val = x => (x && typeof x === 'object' && 'value' in x) ? x.value : x;
-  const url = 'https://api2.openreview.net/notes/search?' + new URLSearchParams({ term: phrases(q)[0] || q, type: 'terms', content: 'all', source: 'forum', limit: 50 });
-  const j = await RR.json(url, {}, 15000);
-  return (j.notes || []).map(n => {
-    const c = n.content || {}, venue = String(val(c.venue) || '');
-    if (!venue || /submitted to|withdrawn|reject|under review|anonymous/i.test(venue)) return null;   // accepted papers only
-    const ms = n.pdate || n.odate || n.cdate, authors = val(c.authors) || [], pdf = val(c.pdf);
-    const p = fallbackPaper({ id: n.id, title: val(c.title), abstract: val(c.abstract),
-      venue: venue.replace(/\s+(oral|poster|spotlight|notable[\w\s-]*|main track|conference)\s*$/i, ''),
-      date: ms ? new Date(ms).toISOString().slice(0, 10) : '', authors: authorLine(authors),
-      url: 'https://openreview.net/forum?id=' + n.id, pdf: pdf ? 'https://openreview.net' + pdf : '' }, 'OpenReview', domain);
-    return Object.assign(p, { nAuthors: authors.length, firstAuthor: lastName(authors) });
-  }).filter(p => p && p.title && (!kw || kw.test(p.title + ' ' + p.abstract)));
-};
 
 /* IEEE Xplore Metadata API: abstracts for IEEE Transactions + conferences (free key from developer.ieee.org) */
 RR.ieeeSearch = async (q, domain) => {
@@ -432,7 +400,8 @@ RR.ieeeSearch = async (q, domain) => {
 RR.hfTrending = async () => {
   if (!+RR.settings.trending) return [];
   const c = RR.cache.get('hf:trend:v1', 3); if (c) return c;
-  const list = await RR.track('hf', RR.json('https://huggingface.co/api/daily_papers?limit=100', {}, 15000));
+  let list = [];
+  try { list = await RR.json('https://huggingface.co/api/daily_papers?limit=100', {}, 15000); } catch (e) { RR.track('hf', Promise.reject(e)); return []; }
   const out = [];
   for (const it of list) {
     const pp = it.paper || it, text = (pp.title || '') + ' ' + (pp.summary || '');
@@ -445,6 +414,7 @@ RR.hfTrending = async () => {
   }
   out.sort((a, b) => b.upvotes - a.upvotes);
   const top = out.slice(0, 15);
+  RR.track('hf', Promise.resolve(top));
   if (list.length) RR.cache.set('hf:trend:v1', top);
   return top;
 };
@@ -464,7 +434,6 @@ async function collect(q, domain, months = 24) {
   const T = RR.track;
   const side = Promise.all([
     T('crossref', RR.crossref(q, domain, { rows: 40 })),
-    T('openreview', RR.openReviewSearch(q, domain)),
     RR.settings.ieeeKey ? T('ieee', RR.ieeeSearch(q, domain)) : [],
     RR.settings.s2Key ? T('s2', RR.semanticSearch(q, domain)) : [],
   ]);
@@ -479,8 +448,7 @@ async function collect(q, domain, months = 24) {
   (await side).flat().forEach(add);
   // Fallbacks only when coverage is still thin.
   if (top.length < 8) {
-    (await Promise.all([T('epmc', RR.europePmcSearch(q, domain)), T('arxiv', RR.arxivSearch(q, domain)),
-      RR.settings.s2Key ? [] : T('s2', RR.semanticSearch(q, domain))])).flat().forEach(add);
+    (await T('epmc', RR.europePmcSearch(q, domain))).forEach(add);
   }
   if (top.length < 5) {   // thin recent window → add the most-cited top-venue papers
     try { (await RR.searchWorks({ query: q, months: 60, sort: 'cited_by_count:desc' })).forEach(w => { const p = RR.normalizeWork(w, domain); if (p.tier !== 'Pre') add(p); }); } catch (e) {}

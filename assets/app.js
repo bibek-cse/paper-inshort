@@ -1134,7 +1134,7 @@ function renderSettings() {
     <div class="srclist">${sourceRows()}</div>
     <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
-    <p class="hint small">Papers: OpenAlex · Crossref · OpenReview · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC · arXiv. Deadlines &amp; CORE ranks: ccf-deadlines.</p>
+    <p class="hint small">Papers: OpenAlex · Crossref · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC. Deadlines &amp; CORE ranks: ccf-deadlines.</p>
     <div class="about"><b>About</b><br>PaperInShot — design, code, icon and curated content © ${OWNER.year} ${OWNER.name} (@${OWNER.gh}). All rights reserved. Copying, re-hosting or redistributing this app or its code without written permission is not allowed. Paper metadata belongs to its publishers and authors.</div>${COPY}`;
   $('#settingsBody').querySelectorAll('.sw').forEach(b => { b.style.background = b.dataset.c || 'conic-gradient(#ff5a5f,#7c5cff,#00c2a8,#ff5a5f)'; });
 }
