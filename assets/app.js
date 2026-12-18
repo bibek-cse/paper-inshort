@@ -185,7 +185,6 @@ function showNewPill() {
 function refreshStatus(ok = true) {
   const n = allPapers().length;
   if (!navigator.onLine) return status(`offline · ${n} saved papers`, 'off');
-  if (RR.oaLimited && !RR.settings.oaKey) return status(`OpenAlex free daily limit reached${n ? ` · ${n} saved papers` : ''} · add a free key in ⚙`, 'off');
   if (!RR.netOk && !RR.fromCache && RR.netFail) return status(n ? `paper sources busy · showing ${n} saved papers · tap ⟳` : 'could not reach paper sources · tap ⟳ to retry', 'off');
   if (!ok) return status('connected · no papers retrieved yet · tap ⟳', 'ok');
   status(`${RR.campus.on ? '🎓 campus · ' : ''}live · ${allPapers().length} papers · ${ago(S.lastSync)}`, RR.campus.on ? 'campus' : 'ok');
@@ -1214,7 +1213,7 @@ function renderSettings() {
       ${fld('llmKey', 'API key', 'password')}${fld('llmModel', 'Model (blank = ' + (s.llm === 'gemini' ? 'gemini-2.5-flash' : 'openrouter/auto') + ')')}${s.llm === 'openai' ? fld('llmBase', 'https base URL') : ''}
       <label class="toggle"><input type="checkbox" id="remember" ${s.rememberKeys ? 'checked' : ''}> Remember keys on this device (otherwise cleared when the tab closes)</label>
     </details>
-    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('ieeeKey', 'IEEE Xplore API key: free at developer.ieee.org (adds IEEE Transactions abstracts)', 'password')}${fld('s2Key', 'Semantic Scholar API key: free at semanticscholar.org/product/api', 'password')}${fld('jinaKey', 'Jina key: free at jina.ai, turns on automatic web search for papers + more figures', 'password')}<p class="hint small">Keys stay on this device and are sent only to their own provider.</p></details>
+    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${RR.oaLimited && !s.oaKey ? '<p class="hint">OpenAlex’s free daily limit is used up for today. Papers still come from the other sources; a free key raises the limit.</p>' : ''}${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('ieeeKey', 'IEEE Xplore API key: free at developer.ieee.org (adds IEEE Transactions abstracts)', 'password')}${fld('s2Key', 'Semantic Scholar API key: free at semanticscholar.org/product/api', 'password')}${fld('jinaKey', 'Jina key: free at jina.ai, turns on automatic web search for papers + more figures', 'password')}<p class="hint small">Keys stay on this device and are sent only to their own provider.</p></details>
     <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
     <p class="hint small">Papers: OpenAlex · Crossref · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC · web search (Jina). Deadlines &amp; CORE ranks: ccf-deadlines.</p>
