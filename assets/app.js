@@ -504,7 +504,7 @@ async function deadlineBanner() {
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get('deck-v6:' + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' ? RR.cache.get('deck-v7:' + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
@@ -677,7 +677,7 @@ async function enrich(it, dk) {
   await aiP;
   if (S.deck !== dk) return;
   if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
-  try { RR.cache.set('deck-v6:' + it.id, {
+  try { RR.cache.set('deck-v7:' + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}

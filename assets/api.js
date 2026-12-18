@@ -695,13 +695,15 @@ function mdText(el, base) {   // element text with its links preserved as [text]
   c.querySelectorAll('math').forEach(m => m.replaceWith(c.ownerDocument.createTextNode(m.getAttribute('alttext') || m.textContent)));
   return c.textContent.replace(/\s+/g, ' ').trim();
 }
+/* arXiv pages name images either "x1.png" or "2505.04616v1/x1.png" (already with the paper folder): never add the folder twice. */
+RR.fixFigUrls = str => String(str).replace(/(arxiv\.org\/html\/)\d{4}\.\d{4,5}(?:v\d+)?\/(?=\d{4}\.\d{4,5}(?:v\d+)?\/)/g, '$1');
 function parseHTML(html, id, root) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const ver = (html.match(new RegExp(id.replace('.', '\\.') + '(v\\d+)')) || [])[1] || '';
   const base = root || `https://arxiv.org/html/${id}${ver}/`, figs = [];
   doc.querySelectorAll('figure.ltx_figure').forEach(fg => {
     if (fg.parentElement?.closest('figure.ltx_figure')) return;
-    const imgs = [...fg.querySelectorAll('img')].map(i => RR.safeUrl(new URL(i.getAttribute('src') || '', base).href)).filter(Boolean);
+    const imgs = [...fg.querySelectorAll('img')].map(i => RR.safeUrl(RR.fixFigUrls(new URL(i.getAttribute('src') || '', base).href))).filter(Boolean);
     const cap = fg.querySelector(':scope > figcaption') || fg.querySelector('figcaption');
     if (!imgs.length || !cap) return;
     const t = mdText(cap, base), n = +(t.match(/(?:Figure|Fig\.)\s*(\d+)/i) || [])[1];
@@ -842,7 +844,7 @@ const textOnly = (t, via, url) => { const ex = extras(t, false); return { ...RR.
 
 RR.figures = p => once('figs' + p.id, async () => {
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
-  const key = 'fig10:' + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = 'fig11:' + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
   const AX = 'https://arxiv.org/html/' + id, A5 = 'https://ar5iv.labs.arxiv.org/html/' + id;
   const viaReader = url => () => queued(() => RR.text('https://r.jina.ai/' + url, h, 30000), p.id).then(t => ({ figs: parseMarkdown(t), text: t, html: url }));

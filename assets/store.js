@@ -89,6 +89,7 @@ D.get = async id => {
   const e = D.index[id]; if (!e) return null;
   let r = await get('papers', id).catch(() => null);
   if (!r && e.slug && D.state === 'on') { try { r = await readJSON(await paperDir(e.slug), 'paper.json'); } catch (x) {} }
+  if (r?.fig) r.fig = JSON.parse(RR.fixFigUrls(JSON.stringify(r.fig)));   // copies saved before the image-address fix
   if (r && D.state !== 'on' && navigator.onLine) keepFigures(r).catch(() => {});
   return r || null;
 };
@@ -141,6 +142,10 @@ D.forget = async () => { D.dir = null; D.name = ''; D.state = 'none'; await tx('
 D.ready = (async () => {
   try {
     D.index = await get('kv', 'index') || {}; D.dir = D.supported ? await get('kv', 'dir') || null : null;
+    if (!await get('kv', 'figfix1')) {   // once: repair stored image addresses and copy those papers to the card again
+      for (const [id, e] of Object.entries(D.index)) { const r = await get('papers', id); if (!r?.fig) continue; r.fig = JSON.parse(RR.fixFigUrls(JSON.stringify(r.fig))); await put('papers', id, r); e.stale = !!e.slug; }
+      await put('kv', 'index', D.index); await put('kv', 'figfix1', 1);
+    }
     navigator.storage?.persist?.().catch(() => {});   // ask the browser not to clear the saved papers
     if (D.dir) { D.name = D.dir.name; D.state = 'ask'; if (await D.dir.queryPermission({ mode: 'readwrite' }) === 'granted') attach(); }
   } catch (e) {}
