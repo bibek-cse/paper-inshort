@@ -5,14 +5,18 @@
  * via any medium, is prohibited without prior written permission. See LICENSE.
  */
 // PaperInShot service worker: app shell = stale-while-revalidate; never touches third-party API traffic.
-const C = 'rr-v36';
-const V = '?v=20261218g';   // keep in sync with the ?v= tags in index.html
-const SHELL = ['./', 'index.html', 'manifest.json', ...['assets/style.css', 'assets/app.js', 'assets/api.js', 'assets/story.js', 'assets/venue.js', 'assets/venues.js',
+const C = 'rr-v38';
+const V = '?v=20261218i';   // keep in sync with the ?v= tags in index.html
+const SHELL = ['./', 'index.html', 'manifest.json', ...['assets/style.css', 'assets/app.js', 'assets/api.js', 'assets/store.js', 'assets/story.js', 'assets/venue.js', 'assets/venues.js',
   'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/concepts-auto.json', 'data/conferences.json', 'data/sota.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'pis-figs').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
+  // figures of saved papers: from the internet, or the saved copy when offline
+  if (e.request.method === 'GET' && e.request.destination === 'image' && /(^|\.)arxiv\.org$/.test(u.hostname)) {
+    e.respondWith(fetch(e.request).catch(() => caches.open('pis-figs').then(c => c.match(e.request.url)).then(r => r || Response.error()))); return;
+  }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   // Network first (always the newest version when online), cached copy only when offline
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); } return r; })

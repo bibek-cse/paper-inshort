@@ -106,12 +106,14 @@ const inflight = new Map();
 const DOWN_KEY = 'rr_down_v1';
 const down = (() => { try { return JSON.parse(sessionStorage.getItem(DOWN_KEY)) || {}; } catch (e) { return {}; } })();
 const hostOf = u => { try { return new URL(u, location.href).host; } catch (e) { return ''; } };
+/* r.jina.ai reads pages for us. It can block ONE site (e.g. arxiv.org) while others still work, so it is tracked per target site. */
+const downKeyOf = u => { const h = hostOf(u), m = h === 'r.jina.ai' && u.match(/^https:\/\/r\.jina\.ai\/(https?:\/\/[^/]+)/); return m ? 'r.jina.ai>' + hostOf(m[1]) : h; };
 function markDown(host, mins) {
   if (!host || host === location.host) return;
   down[host] = Date.now() + mins * 6e4;
   try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch (e) {}
 }
-RR.hostDown = u => (down[hostOf(u)] || 0) > Date.now();
+RR.hostDown = u => (down[downKeyOf(u)] || 0) > Date.now();
 RR.resetDown = () => { Object.keys(down).forEach(k => delete down[k]); RR.netFail = false; RR.oaLimited = false; try { sessionStorage.removeItem(DOWN_KEY); } catch (e) {} };
 let unloading = false;   // requests cancelled by a reload/navigation must not count as source failures
 addEventListener('pagehide', () => { unloading = true; }); addEventListener('beforeunload', () => { unloading = true; });
@@ -120,22 +122,22 @@ RR.netFail = false; // a third-party request failed or was skipped
 RR.fromCache = false;
 RR.oaLimited = false; // OpenAlex daily free budget used up (add a free key in ⚙) // papers were served from the fresh (<1 h) local cache
 async function fetchT(url, opts = {}, ms = 20000) {
-  const host = hostOf(url);
+  const host = hostOf(url), dk = downKeyOf(url);
   if (RR.hostDown(url)) { RR.netFail = true; throw new Error('skipped (temporarily unavailable): ' + host); }
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   try {
     const r = await fetch(url, { ...opts, signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) {
       if (r.status === 429 && host === 'api.openalex.org') RR.oaLimited = true;
-      if (r.status === 429) markDown(host, Math.min(15, Math.max(2, (+r.headers.get('retry-after') || 0) / 60 || 5)));
-      else if (r.status === 403 || r.status >= 500) markDown(host, 5);
+      if (r.status === 429) markDown(dk, Math.min(15, Math.max(2, (+r.headers.get('retry-after') || 0) / 60 || 5)));
+      else if (r.status === 403 || r.status >= 500) markDown(dk, 5);
       throw new Error(r.status + ' ' + url);
     }
     if (host !== location.host) RR.netOk = true;
     return r;
   } catch (e) {
     if (unloading) throw e;
-    if (e.name === 'TypeError' && navigator.onLine) markDown(host, 5);   // network/CORS failure (timeouts and offline are not counted)
+    if (e.name === 'TypeError' && navigator.onLine) markDown(dk, 5);   // network/CORS failure (timeouts and offline are not counted)
     if (host !== location.host) RR.netFail = true;
     throw e;
   } finally { clearTimeout(t); }
@@ -599,23 +601,48 @@ RR.related = async (p, s2id) => {
 };
 
 // ------------------------------------------------------------------ Semantic Scholar (TL;DR + arXiv id)
-RR.s2 = async p => {
-  const key = 's2:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
-  const f = 'fields=externalIds,tldr,openAccessPdf', S2 = 'https://api.semanticscholar.org/graph/v1/paper/';
-  let r = null;
+const isMiss = e => /^(400|404|410|422)\b/.test(e?.message || '');   // "doesn't exist", as opposed to busy / blocked / timed out
+RR.readState = new Map();   // paper id → 'busy' when the full text could not be reached just now (worth retrying)
+RR.s2 = p => once('s2' + p.id, async () => {
+  const key = 's2b:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const f = 'fields=externalIds,tldr,openAccessPdf,abstract', S2 = 'https://api.semanticscholar.org/graph/v1/paper/';
+  let r = null, busy = false;
   try {
     if (p.arxiv) r = await RR.json(`${S2}ARXIV:${p.arxiv}?${f}`, {}, 12000);
     else if (p.doi) r = await RR.json(`${S2}DOI:${encodeURIComponent(p.doi)}?${f}`, {}, 12000);
-  } catch (e) {}
-  if (!r) { try { r = (await RR.json(`${S2}search/match?query=${encodeURIComponent(p.title)}&${f}`, {}, 12000)).data?.[0] || null; } catch (e) {} }
-  const out = r ? { tldr: RR.tex(r.tldr?.text || ''), arxiv: r.externalIds?.ArXiv || '', pdf: RR.safeUrl(r.openAccessPdf?.url || ''), s2id: r.paperId || '' } : null;
-  RR.cache.set(key, out); return out;
-};
+  } catch (e) { busy = !isMiss(e); }
+  if (!r) { try { r = (await RR.json(`${S2}search/match?query=${encodeURIComponent(p.title)}&${f}`, {}, 12000)).data?.[0] || null; busy = false; } catch (e) { busy = !isMiss(e); } }
+  const out = r ? { tldr: RR.tex(r.tldr?.text || ''), arxiv: r.externalIds?.ArXiv || '', pdf: RR.safeUrl(r.openAccessPdf?.url || ''), s2id: r.paperId || '', abstract: RR.smooth(RR.tex(r.abstract || '')) } : null;
+  if (out || !busy) RR.cache.set(key, out); else RR.readState.set(p.id, 'busy');
+  return out;
+});
 RR.ensureArxiv = async p => { if (p.arxiv) return p.arxiv; const s = await RR.s2(p); if (s?.arxiv) p.arxiv = s.arxiv; return p.arxiv; };
+/* Many Crossref records have no abstract: look it up in Semantic Scholar, OpenAlex, then Europe PMC when the paper is opened. */
+RR.findAbstract = async p => {
+  if (p.abstract) return p.abstract;
+  const key = 'abs1:' + p.id; let a = RR.cache.get(key, 24 * 30) || '';
+  const tries = [async () => (await RR.s2(p))?.abstract];
+  if (p.doi) tries.push(
+    async () => rebuildAbstract((await RR.json(`${OA}/works/https://doi.org/${p.doi}?${oaParams({ select: 'id,abstract_inverted_index' })}`, {}, 12000)).abstract_inverted_index),
+    async () => stripTags((await RR.json(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI:%22${encodeURIComponent(p.doi)}%22&resultType=core&format=json`, {}, 12000)).resultList?.result?.[0]?.abstractText));
+  for (const t of tries) { if (a) break; try { a = RR.smooth(RR.tex((await t()) || '')); } catch (e) {} }
+  if (a.length > 80) { p.abstract = a; RR.cache.set(key, a); }
+  return p.abstract || '';
+};
 
 // ------------------------------------------------------------------ arXiv HTML → figures (with sub-figures) + method text
-let qChain = Promise.resolve();
-const queued = fn => (qChain = qChain.then(fn, fn).then(v => new Promise(r => setTimeout(() => r(v), 1500))));
+/* Page reader queue. Feed thumbnails are read one at a time; the paper you just opened (RR.focus) has its own lane, so it never waits behind them. */
+RR.focus = null;
+const Q = { items: [], bg: 0, fg: 0 };
+function pump() {
+  const run = (it, lane, gap) => { Q[lane]++; it.fn().then(it.ok, it.no).finally(() => setTimeout(() => { Q[lane]--; pump(); }, gap)); };
+  const take = i => Q.items.splice(i, 1)[0], f = RR.focus ? Q.items.findIndex(x => x.pid === RR.focus) : -1;
+  if (f >= 0 && Q.fg < 1) run(take(f), 'fg', 300);
+  // while a paper is open, thumbnails pause: the free reader's small per-minute allowance goes to the open paper
+  if (!RR.focus && Q.items.length && Q.bg < 1) run(take(0), 'bg', 1500);
+}
+RR.setFocus = id => { RR.focus = id || null; pump(); };
+const queued = (fn, pid) => new Promise((ok, no) => { Q.items.push({ fn, pid, ok, no }); pump(); });
 const ARCH_RE = /(overview|overall|architecture|framework|pipeline|proposed|our method|our approach|network|model structure|workflow|illustration of)/i;
 function pickArch(figs) {
   if (!figs.length) return null;
@@ -654,10 +681,10 @@ function mdText(el, base) {   // element text with its links preserved as [text]
   c.querySelectorAll('math').forEach(m => m.replaceWith(c.ownerDocument.createTextNode(m.getAttribute('alttext') || m.textContent)));
   return c.textContent.replace(/\s+/g, ' ').trim();
 }
-function parseHTML(html, id) {
+function parseHTML(html, id, root) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const ver = (html.match(new RegExp(id.replace('.', '\\.') + '(v\\d+)')) || [])[1] || '';
-  const base = `https://arxiv.org/html/${id}${ver}/`, figs = [];
+  const base = root || `https://arxiv.org/html/${id}${ver}/`, figs = [];
   doc.querySelectorAll('figure.ltx_figure').forEach(fg => {
     if (fg.parentElement?.closest('figure.ltx_figure')) return;
     const imgs = [...fg.querySelectorAll('img')].map(i => RR.safeUrl(new URL(i.getAttribute('src') || '', base).href)).filter(Boolean);
@@ -674,7 +701,7 @@ function parseHTML(html, id) {
 const cellClean = c => RR.tex(c.replace(/\*\*|__/g, '')).replace(/\s+/g, ' ').trim().slice(0, 42);
 function parseTablesMd(md) {
   const tabs = [], capRe = /(?:^|\n)\s*(?:\*\*)?Table\s*(\d+)\s*[:.|](?:\*\*)?\s*([^\n]{5,400})/gi; let m;
-  while ((m = capRe.exec(md)) && tabs.length < 8) {
+  while ((m = capRe.exec(md)) && tabs.length < 12) {
     const n = +m[1]; if (tabs.some(t => t.n === n)) continue;
     const win = md.slice(Math.max(0, m.index - 2500), m.index + 3000), after = md.slice(m.index, m.index + 3000);
     const block = (after.match(/\n(\|[^\n]+\|\n){2,}/) || win.match(/\n(\|[^\n]+\|\n){2,}/) || [])[0];
@@ -704,7 +731,7 @@ function extras(text, html) {
     const doc = new DOMParser().parseFromString(text, 'text/html');
     doc.querySelectorAll('figure.ltx_table').forEach(fg => {
       const cap = fg.querySelector('figcaption')?.textContent.replace(/\s+/g, ' ').trim() || '', n = +(cap.match(/Table\s*(\d+)/i) || [])[1], tb = fg.querySelector('table');
-      if (!n || !tb || tables.length >= 8) return;
+      if (!n || !tb || tables.length >= 12) return;
       const rows = [...tb.querySelectorAll('tr')].slice(0, 12).map(tr => [...tr.children].slice(0, 8).map(td => cellClean(td.textContent)));
       if (rows.length >= 2) tables.push({ n, caption: cap.replace(/^Table\s*\d+\s*[:.]?\s*/i, ''), rows });
     });
@@ -781,36 +808,51 @@ RR.paperSections = text => {
   return { intro: '', problem: prob.map(x => RR.mdCut(x, 260)), contrib: contrib.map(x => RR.mdCut(x, 260)), lit, findings };
 };
 /* No arXiv HTML? Read the open-access PDF as text (sections only — PDFs don't give us figure images). */
-RR.paperText = async p => {
-  const key = 'sec2:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+RR.paperText = p => once('txt' + p.id, async () => {
+  const key = 'sec3:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const ax = p.arxiv || (await RR.ensureArxiv(p).catch(() => ''));
-  const pdf = RR.safeUrl(p.pdf || '') || (ax ? 'https://arxiv.org/pdf/' + ax : '');
-  if (!pdf) { RR.cache.set(key, null); return null; }
+  const pdfs = [...new Set([RR.safeUrl(p.pdf || ''), ax ? 'https://arxiv.org/pdf/' + ax : ''].filter(Boolean))];
+  if (!pdfs.length) return null;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
-  let out = null;
-  try {
-    const t = RR.smooth(RR.tex(await queued(() => RR.text('https://r.jina.ai/' + pdf, h, 45000))));
-    if (t.length > 3000) { const sec = RR.paperSections(t), ex = extras(t, false); out = { ...sec, conclusion: ex.conclusion, limitations: ex.limitations, via: 'PDF (text only)', url: pdf }; }
-  } catch (e) {}
-  RR.cache.set(key, out); return out;
-};
+  let busy = false;
+  for (const pdf of pdfs) {
+    try {
+      const t = RR.smooth(RR.tex(await queued(() => RR.text('https://r.jina.ai/' + pdf, h, 45000), p.id)));
+      if (t.length > 3000) { const out = textOnly(t, 'PDF (text only)', pdf); RR.cache.set(key, out); return out; }
+    } catch (e) { if (!isMiss(e)) busy = true; }
+  }
+  if (busy) RR.readState.set(p.id, 'busy'); else RR.cache.set(key, null);   // only remember a real "not available"
+  return null;
+});
+const textOnly = (t, via, url) => { const ex = extras(t, false); return { ...RR.paperSections(t), conclusion: ex.conclusion, limitations: ex.limitations, tables: ex.tables, algos: ex.algos, via, url }; };
 
-RR.figures = async p => {
+RR.figures = p => once('figs' + p.id, async () => {
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
-  const key = 'fig9:' + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = 'fig10:' + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
-  // 1) arXiv native HTML (2024+)  2) ar5iv (older arXiv papers)  3) proxy fallback for either
+  const AX = 'https://arxiv.org/html/' + id, A5 = 'https://ar5iv.labs.arxiv.org/html/' + id;
+  const viaReader = url => () => queued(() => RR.text('https://r.jina.ai/' + url, h, 30000), p.id).then(t => ({ figs: parseMarkdown(t), text: t, html: url }));
+  const page = (get, url, root) => () => get().then(t => ({ ...parseHTML(t, id, root), raw: t, isHtml: true, html: url }));
   const tries = [
-    () => queued(() => RR.text('https://r.jina.ai/https://arxiv.org/html/' + id, h, 30000)).then(t => ({ figs: parseMarkdown(t), text: t, html: 'https://arxiv.org/html/' + id })),
-    () => queued(() => RR.text('https://r.jina.ai/https://ar5iv.labs.arxiv.org/html/' + id, h, 30000)).then(t => ({ figs: parseMarkdown(t), text: t, html: 'https://ar5iv.labs.arxiv.org/html/' + id })),
-    () => queued(() => RR.text('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://arxiv.org/html/' + id), {}, 30000)).then(t => ({ ...parseHTML(t, id), raw: t, isHtml: true, html: 'https://arxiv.org/html/' + id })),
+    page(() => RR.text(AX, {}, 12000), AX),                          // straight from arXiv (works when arXiv allows it)
+    viaReader(AX), viaReader(A5),                                    // page reader: arXiv, then ar5iv
+    page(() => queued(() => RR.text('https://api.allorigins.win/raw?url=' + encodeURIComponent(AX), {}, 30000), p.id), AX),
+    page(() => queued(() => RR.text('https://api.allorigins.win/raw?url=' + encodeURIComponent(A5), {}, 30000), p.id), A5, A5 + '/'),
   ];
-  let got = null;
-  for (const t of tries) { try { const r = await t(); if (r.figs.length) { got = r; break; } } catch (e) {} }
-  if (got) { got.text = RR.normLinks(got.text); got.figs.forEach(f => { f.caption = RR.normLinks(f.caption); }); }
-  if (!got) { RR.cache.set(key, null); return null; }
-  got.figs.forEach(f => { f.caption = RR.smooth(RR.tex(f.caption)); }); got.text = RR.smooth(RR.tex(got.text));
-  const figs = got.figs.slice(0, 12), arch = pickArch(figs);
+  let got = null, textual = null, busy = false;
+  for (const t of tries) {
+    try { const r = await t(); if (r.figs.length) { got = r; break; } if (!textual && r.text.length > 6000) textual = r; }
+    catch (e) { if (!isMiss(e)) busy = true; }
+  }
+  if (!got) {
+    if (textual) { RR.cache.set('sec3:' + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
+    else if (busy) RR.readState.set(p.id, 'busy');                   // blocked / rate-limited: try again next time
+    else RR.cache.set(key, null);
+    return null;
+  }
+  RR.readState.delete(p.id);
+  got.text = RR.normLinks(got.text); got.figs.forEach(f => { f.caption = RR.smooth(RR.tex(RR.normLinks(f.caption))); }); got.text = RR.smooth(RR.tex(got.text));
+  const figs = got.figs.slice(0, 24), arch = pickArch(figs);
   const results = figs.find(f => f !== arch && RES_RE.test(f.caption)) || null;
   const teaser = figs.find(f => f.n === 1 && f !== arch) || null;
   const ex = extras(got.isHtml ? got.raw : got.text, got.isHtml);
@@ -819,7 +861,7 @@ RR.figures = async p => {
   const out = { id, html: got.html, via: /ar5iv/.test(got.html) ? 'ar5iv full text' : 'arXiv HTML full text', sec: RR.paperSections(got.text), figs, arch, results, teaser, ctxOf, ...ex, context: contextFor(got.text, arch.n),
     method: (got.text.match(/#+\s*\d*\.?\s*(?:Method|Methodology|Proposed[^\n]*|Approach)[^\n]*\n([\s\S]{200,3500})/i)?.[1] || '').replace(/\s+/g, ' ').slice(0, 3500) };
   RR.cache.set(key, out); return out;
-};
+});
 
 /* Professional crop: trims white margins of a figure on a canvas (only possible when the image host allows CORS).
    Returns an object URL, or the original URL if cropping isn't possible. */

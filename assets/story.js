@@ -134,14 +134,17 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   const qName = name === 'this paper' ? 'this paper' : name;
   const hookQ = ai?.hook || ({ method: `How does ${qName} solve it?`, dataset: `What does ${qName} add that was missing?`, survey: 'What does the field know so far?',
     attack: `How does ${qName} break it?`, study: 'What did they find?' }[kind]);
+  if (absSlide) out.push(absSlide);
+  if (f?.figs?.length > 1) out.push({ gallery: true });
   out.push({ type: 'hook', icon: '🤔', title: { method: 'The problem', dataset: 'The data gap', survey: 'Why this survey', attack: 'The weak spot', study: 'The open question' }[kind],
     problem: ai?.before || (why ? clip(why, 200) : hookQuestion(p, kind, null)), question: hookQ, sub: ai?.one_liner || sum.tldr || '' });
-  if (absSlide) out.push(absSlide);
 
   // 1b) Read from the full text: problem statement · literature review · novelty / contributions
   if (T?.problem?.length) out.push({ type: 'problem', icon: '🎯', title: 'Problem statement', points: T.problem, intro: T.intro });
   if (T?.lit?.length) out.push({ type: 'litreview', icon: '📚', title: 'Literature review', cards: T.lit });
   if (T?.contrib?.length) out.push({ type: 'contrib', icon: '💡', title: 'Novelty & contributions', items: T.contrib });
+
+  else if (nov) out.push({ type: 'idea', icon: '💡', title: 'The main idea', text: ss.slice(ss.indexOf(nov), ss.indexOf(nov) + 2).join(' ') });
 
   // 2) Before vs after — only when we have distinct, paper-specific text for both sides (AI)
   if (ai?.before && ai?.after && kind !== 'survey')
@@ -158,9 +161,9 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   const kick = g => /heat ?map|grad-?cam|attention map|visuali[sz]|qualitative/i.test(g.caption) ? 'Visualization' : /ablation/i.test(g.caption) ? 'Ablation' : /compar|versus|vs\.?\s/i.test(g.caption) ? 'Comparison'
       : /example|sample|dataset|data distribution/i.test(g.caption) ? 'Examples & data' : /overview|pipeline|framework|illustrat/i.test(g.caption) ? 'Overview' : /curve|plot|roc|trade-?off|performance|accuracy|auc/i.test(g.caption) ? 'Performance plot' : 'Figure';
   const RES_K = /^(Visualization|Ablation|Comparison|Performance plot)$/;
-  const rest = f ? f.figs.filter(g => g !== f.arch && g !== f.results && g !== f.teaser).map(g => ({ type: 'figfull', fig: g, note: f.ctxOf?.[g.n] || '', kicker: kick(g) })) : [];
+  const rest = f ? f.figs.filter(g => g !== f.arch && g !== f.results).map(g => ({ type: 'figfull', fig: g, note: f.ctxOf?.[g.n] || '', kicker: kick(g) })) : [];
   rest.filter(x => !RES_K.test(x.kicker)).forEach(x => out.push(x));
-  (f?.algos || []).forEach(a => out.push({ type: 'algo', icon: '🧮', title: `Algorithm ${a.n}`, algo: a }));
+  (fx?.algos || []).forEach(a => out.push({ type: 'algo', icon: '🧮', title: `Algorithm ${a.n}`, algo: a }));
 
   // 4) Words you'll meet — beginner glossary, only terms this paper uses
   const tm = ai?.terms?.length ? ai.terms.map(x => ({ t: x.term, d: x.simple })) : terms(p);
@@ -170,7 +173,7 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   const stats = ai?.numbers?.length ? ai.numbers.map(x => ({ v: x.value, l: x.label })) : extractStats(p.abstract);
   // 5) RESULT ANALYSIS — main results figure, result tables, visualizations/ablations, key numbers, findings
   const RES_T = /result|compar|perform|accura|auc|eer|sota|state-of-the-art|benchmark|ablation|evaluat|psnr|ssim|bit|detection|f1|precision/i;
-  const tabs = f?.tables || [], resTabs = tabs.filter(t => RES_T.test(t.caption)), othTabs = tabs.filter(t => !RES_T.test(t.caption));
+  const tabs = fx?.tables || [], resTabs = tabs.filter(t => RES_T.test(t.caption)), othTabs = tabs.filter(t => !RES_T.test(t.caption));
   if (f?.results) out.push({ type: 'figfull', fig: f.results, kicker: 'Results · full view', note: f.ctxOf?.[f.results.n] || '' });
   resTabs.forEach(t => out.push({ type: 'table', icon: /ablation/i.test(t.caption) ? '🔬' : '📊', title: `${/ablation/i.test(t.caption) ? 'Ablation' : 'Results'} · Table ${t.n}`, table: t }));
   rest.filter(x => RES_K.test(x.kicker)).forEach(x => out.push(x));
@@ -184,8 +187,8 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
 
   // 7) Explain like I'm new / limitations (AI only — never invented)
   if (ai?.eli5) out.push({ type: 'eli5', icon: '🧒', title: 'Explain it like I’m new', text: ai.eli5 });
-  if (f?.figs?.length > 1) out.push({ gallery: true });
   const lim = fx?.limitations || (ai?.limitations && !/not stated/i.test(ai.limitations) ? ai.limitations : '');
+  const tail = out.length;   // everything after this point can wait until the full paper has been read
   out.push({ type: 'limits', icon: '⚠️', title: 'Limitations', text: lim, from: fx?.limitations ? 'paper' : lim ? 'ai' : '' });
   if (fx?.conclusion) out.push({ type: 'conclusion', icon: '🏁', title: 'The authors conclude', text: fx.conclusion });
   if (p.type === 'paper') out.push({ type: 'related', icon: '🔗', title: 'Related & SOTA papers' });
@@ -202,6 +205,19 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   const path = ['Abstract (1 min)', f?.arch ? `Figure ${f.arch.n} — the architecture` : 'The overview figure', /method|approach/i.test(f?.method || 'method') ? 'Method section' : 'Section 3', f?.results ? `Figure ${f.results.n} + main results table` : 'Main results table', 'Limitations / conclusion'];
   out.push({ type: 'guide', icon: '🧭', title: 'Should you read it?', readIf: ai?.who_should_read || `Read it if ${READ_IF[p.domain] || READ_IF.cv}.`, path,
     time: f?.figs?.length ? `~${8 + f.figs.length * 2} min smart skim` : '~10 min smart skim' });
+  // At least 10 slides (with cover + source) even when only the paper's record is public — real data only, nothing invented
+  if (p.type === 'paper' && out.length < 9) {
+    const facts = [p.venue && `Published in ${p.venue}${p.year ? ' (' + p.year + ')' : ''}`, p.authors && `By ${p.authors}`, p.insts?.length && `From ${p.insts.slice(0, 4).join(', ')}`,
+      p.cites ? `${p.cites} citations so far` : '', p.oa ? 'Open access: free to read' : ''].filter(Boolean);
+    const more = [
+      facts.length > 1 && { type: 'glance', icon: '🗂️', title: 'At a glance', points: facts },
+      { type: 'lookfor', icon: '🔍', title: 'What to look for', points: { method: ['Which part is new, and which is borrowed?', 'Is there an ablation for each new part?', 'Are the baselines recent and trained the same way?'],
+        dataset: ['How was the data collected and labelled?', 'Are train and test sources kept separate?', 'Can you download it, and under what licence?'], survey: ['How are the methods grouped?', 'Which open problems do the authors list?', 'Which benchmark do they recommend?'],
+        attack: ['What must the attacker know about the target?', 'Does the attack stay invisible?', 'Which defences were tried?'], study: ['What exactly was measured?', 'How large is the sample?', 'Would the finding hold on other data?'] }[kind] },
+      { type: 'peers', icon: '🆕', title: 'Also new in this topic', peers: peers.filter(x => x.type === 'paper' && x.id !== p.id && x.domain === p.domain).slice(0, 6) },
+    ].filter(x => x && (x.type !== 'peers' || x.peers.length));
+    out.splice(Math.min(tail, out.length), 0, ...more.slice(0, Math.max(1, 9 - out.length)));
+  }
   return { kind, name, slides: out };
 };
 

@@ -18,16 +18,14 @@
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="assets/icons/icon-192.png" sizes="192x192" type="image/png">
-<link rel="stylesheet" href="assets/style.css?v=20261218g">
-<style>@media (display-mode: standalone) { #downloadAndroid { display: none !important; } }</style>
+<link rel="stylesheet" href="assets/style.css?v=20261218i">
 </head>
 <body>
 <header class="top">
   <div class="brand"><img src="assets/icons/icon-96.png" class="brandlogo" alt="" width="28" height="28">Paper<b>InShot</b></div>
   <div class="status" id="status"><i class="dot"></i><span id="statusText">connecting…</span></div>
   <div class="top-actions">
-    <a id="downloadAndroid" href="https://github.com/bibek-cse/paper-inshort/releases/download/android-latest/PaperInShot.apk" download="PaperInShot.apk" title="Download Android APK" aria-label="Download Android APK" style="display:inline-flex;align-items:center;justify-content:center;padding:7px 10px;border:1px solid #6577a1;border-radius:9px;color:inherit;text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap">↓ Android APK</a>
-    <button class="icon-btn hidden" id="btnInstall" aria-label="Install web app">⤓</button>
+    <button class="inst-btn hidden" id="btnInstall" aria-label="Install the app">⤓ Install</button>
     <button class="icon-btn" id="btnRefresh" aria-label="Refresh">⟳</button>
     <button class="icon-btn" id="btnSettings" aria-label="Settings">⚙</button>
   </div>
@@ -87,13 +85,24 @@
   <div class="sheet-card" id="settingsBody"></div>
 </section>
 
+<section id="diskSheet" class="sheet hidden" role="dialog" aria-label="Save papers to the SD card">
+  <div class="sheet-card">
+    <div class="sheet-head"><h3>Save papers to your SD card?</h3></div>
+    <p>Papers you open or star will be kept as files in a folder you choose, so you can read them without internet.</p>
+    <ol class="steps"><li>Tap the button below.</li><li>Open the menu ☰ and pick your <b>SD card</b>.</li><li>Create a folder, for example “PaperInShot”, and tap <b>Use this folder</b>.</li><li>Tap <b>Allow</b>.</li></ol>
+    <button class="install-btn" data-disk="choose">📁 Choose folder</button>
+    <button class="ghost wide" data-close>Not now</button>
+  </div>
+</section>
+
 <div id="toast" class="toast"></div>
 <div id="copyGuard" class="copy-guard hidden"></div>
-<script src="assets/vendor/js-yaml.min.js?v=20261218g"></script>
-<script src="assets/venues.js?v=20261218g"></script>
-<script src="assets/api.js?v=20261218g"></script>
-<script src="assets/story.js?v=20261218g"></script>
-<script src="assets/venue.js?v=20261218g"></script>
-<script src="assets/app.js?v=20261218g"></script>
+<script src="assets/vendor/js-yaml.min.js?v=20261218i"></script>
+<script src="assets/venues.js?v=20261218i"></script>
+<script src="assets/api.js?v=20261218i"></script>
+<script src="assets/store.js?v=20261218i"></script>
+<script src="assets/story.js?v=20261218i"></script>
+<script src="assets/venue.js?v=20261218i"></script>
+<script src="assets/app.js?v=20261218i"></script>
 </body>
 </html>

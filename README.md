@@ -76,6 +76,7 @@ PaperInShot installs on your phone or laptop with its own icon and works offline
 | Device | How |
 |---|---|
 | **Android / Chrome** | Open the link → tap **⤓** or menu → **Install app** |
+| **SD card (Android, Chrome 132+)** | On first start, tap **Choose folder** and pick a folder on your card. Change it later in ⚙ |
 | **iPhone / iPad** | Open in Safari → **Share** → **Add to Home Screen** |
 | **Desktop** | Click the install icon in the address bar |
 

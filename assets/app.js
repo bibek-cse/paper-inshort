@@ -29,7 +29,7 @@ const S = {
   profile: load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }), seen: new Set(load('rr_seen', [])), extra: {}, pendingNew: 0, deck: null, lastSync: null, view: [], shown: 0, installEvt: null, relPool: {}, pending: 0,
 };
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
-const saveProfile = () => { try { localStorage.setItem(PKEY, JSON.stringify(S.profile)); } catch (e) { RR.cache.prune(); } };
+const saveProfile = () => { try { localStorage.setItem(PKEY, JSON.stringify(S.profile)); RR.disk.backup(); } catch (e) { RR.cache.prune(); } };
 
 // ---------------------------------------------------------------- utils
 const $ = (s, r = document) => r.querySelector(s);
@@ -282,7 +282,7 @@ function refreshPaperConcepts() {
     if (cached?.length) updatePaperConcept(p, null, null);
   });
 }
-const findItem = id => S.extra[id] || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...(S.paperConcepts || []), ...Object.values(S.profile.saved)].find(x => x.id === id);
+const findItem = id => S.extra[id] || RR.disk.index[id]?.it || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...(S.paperConcepts || []), ...Object.values(S.profile.saved)].find(x => x.id === id);
 
 // ---------------------------------------------------------------- feed
 // Rotate discovery order once per page visit, without randomizing saved items.
@@ -331,7 +331,7 @@ function list() {
     case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort(discoveryCompare)); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
     case 'concept': return [...(S.paperConcepts || []), ...S.concepts, ...S.ideas, ...S.seedIdeas].filter(inD);
-    case 'saved': return Object.values(S.profile.saved).filter(inD);
+    case 'saved': return [...Object.values(S.profile.saved), ...RR.disk.list().filter(x => !S.profile.saved[x.id])].filter(inD);
     default: {
       // For You is exclusively a paper discovery feed.
       // Ideas and educational concepts belong only in the Concepts tab.
@@ -378,7 +378,7 @@ function card(it, why) {
   return `<section class="reel" data-id="${esc(it.id)}"><article class="card">
     ${heroHTML(it)}
     <div class="body" data-open>
-      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}${it.web ? '<span class="cites" title="Found by web search">🌐 web</span>' : ''}</div>
+      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}${RR.disk.has(it.id) ? '<span class="cites" title="Saved for offline reading">💾 offline</span>' : ''}${it.web ? '<span class="cites" title="Found by web search">🌐 web</span>' : ''}</div>
       <h2>${esc(it.title)}</h2>
       <p class="inshort">${esc(it.inshort || RR.quickSummary(it).inshort)}</p>
       ${why ? `<div class="reasons">● because you follow “${esc(why)}”</div>` : ''}
@@ -505,11 +505,12 @@ async function deadlineBanner() {
 function openDeck(it, push = true) {
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get('deck-v5:' + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' ? RR.cache.get('deck-v6:' + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
   dk.related.forEach(x => { S.extra[x.id] = x; });
+  dk.loading = it.type === 'paper' && !cached; dk.hi = 0; RR.setFocus(it.id);
   S.deck = dk;
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
   const d = D[it.domain] || D.cv;
@@ -521,7 +522,9 @@ function openDeck(it, push = true) {
   // the background as full text, figures and AI results become available.
   build();
   show();
-  if (it.type === 'paper' && !cached) enrich(it, dk);
+  if (dk.loading) openSaved(it, dk);
+  else if (cached && !RR.disk.index[it.id]) RR.disk.save({ ...cached, it }).catch(() => {});
+  else if (cached) RR.disk.get(it.id).then(r => r && useFiles(r, dk)).catch(() => {});
   if (it.type === 'concept' && it.sourcePaperId) enrichConceptFigures(it, dk);
   if (it.type === 'concept') enrichConceptImage(it, dk);
 }
@@ -586,22 +589,38 @@ async function enrichConceptFigures(it, dk) {
     if (dk.i === 0) show();
   } catch (e) {}
 }
+async function useFiles(rec, dk) {   // figures from the SD-card folder instead of the internet
+  const files = await RR.disk.figures(rec); if (S.deck !== dk || !Object.keys(files).length) return;
+  Object.assign(dk.crops, files); if (dk.slides[dk.i]?.type === 'figfull' || dk.slides[dk.i]?.gallery) show();
+}
+async function openSaved(it, dk) {   // a paper opened before comes from the phone / SD card, also without internet
+  await RR.disk.ready; const rec = await RR.disk.get(it.id).catch(() => null); if (S.deck !== dk) return;
+  if (!rec || !(rec.fig || rec.text) || (navigator.onLine && Date.now() - rec.t > 60 * 864e5)) return enrich(it, dk);
+  Object.assign(dk, { sum: rec.sum || dk.sum, fig: rec.fig, text: rec.text, s2: rec.s2, related: rec.related || [], relDone: true, loading: false });
+  dk.related.forEach(x => { S.extra[x.id] = x; });
+  if (!it.abstract && rec.it.abstract) it.abstract = rec.it.abstract;
+  build(); show(); useFiles(rec, dk);
+}
+async function keepOffline(it) {   // ☆ also downloads the full paper
+  const fig = await RR.figures(it).catch(() => null), text = fig ? null : await RR.paperText(it).catch(() => null);
+  if (!it.pdf) it.pdf = (await RR.s2(it).catch(() => null))?.pdf || '';
+  const e = await RR.disk.save({ it, sum: RR.quickSummary(it), fig, text }, true);
+  toast(e.slug ? `Saved to “${RR.disk.name}”${e.pdf ? ' with its PDF' : ''}` : 'Saved on this phone');
+}
+const slideKey = x => !x ? '' : x.cover ? 'cover' : x.gallery ? 'gallery' : x.src ? 'src' : x.type === 'figfull' ? 'fig' + x.fig?.n
+  : x.type === 'table' ? 'tab' + x.table.n : x.type === 'algo' ? 'alg' + x.algo.n : x.arch ? 'arch' : x.type || x.title || '';
+const TAIL = /^(limits|conclusion|related|quiz|guide|src)$/;
 async function enrich(it, dk) {
-  // Keep the visible slide stable while new information becomes available.
+  // New slides are added after the ones already seen, so nothing is missed and the slide being read never jumps.
   const refresh = () => {
     if (S.deck !== dk) return;
-    const current = dk.slides?.[dk.i];
-    const key = x => x?.cover ? 'cover' : x?.gallery ? 'gallery'
-      : x?.type === 'figfull' ? 'figure:' + x.fig?.n
-      : x?.arch ? 'architecture' : (x?.type || x?.title || '');
-    const oldKey = key(current);
+    const before = dk.slides.length, cur = slideKey(dk.slides[dk.i]);
     build();
-    const matched = dk.slides.findIndex(x => key(x) === oldKey);
-    if (matched >= 0) dk.i = matched;
-    else dk.i = Math.min(dk.i, dk.slides.length - 1);
-    // Only update the cover immediately; never replace a slide being read.
-    if (dk.slides[dk.i]?.cover) show();
+    const now = slideKey(dk.slides[dk.i]);
+    if (now !== cur || /^(cover|loading|arch|related)$/.test(now)) show(); else paintProgress();
+    if (dk.slides.length >= before + 3 && dk.i > 0) toast(`+${dk.slides.length - before} slides from the full paper`);
   };
+  RR.readState.delete(it.id);
   const s2P = RR.s2(it).catch(() => null);
   const figP = RR.figures(it).catch(() => null);
   s2P.then(s2 => {
@@ -615,9 +634,16 @@ async function enrich(it, dk) {
       if (S.deck !== dk) return;
       dk.related = related || [];
       dk.related.forEach(x => { S.extra[x.id] = x; });
+      dk.relDone = true; refresh();
     }).catch(() => {});
   });
-  const textP = RR.paperText(it).catch(() => null).then(t => {
+  const absP = it.abstract ? Promise.resolve() : RR.findAbstract(it).then(a => {
+    if (S.deck !== dk || !a) return;
+    if (!dk.sum.story) dk.sum = { ...RR.quickSummary(it, dk.s2?.tldr), tldr: dk.s2?.tldr };
+    refresh();
+  }).catch(() => {});
+  // The PDF is only read when the web version of the paper gave nothing, which halves the reader requests.
+  const textP = Promise.all([figP, s2P]).then(([fig]) => fig ? null : RR.paperText(it)).catch(() => null).then(t => {
     if (S.deck !== dk) return;
     dk.text = t;
     updatePaperConcept(it, dk.text, dk.fig);
@@ -630,7 +656,7 @@ async function enrich(it, dk) {
     refresh();
     if (!fig) return;
     // Cropping is optional and must not delay slide availability.
-    const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 12))];
+    const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 16))];
     urls.forEach(async u => {
       try {
         const crop = await RR.cropFigure(u);
@@ -645,20 +671,27 @@ async function enrich(it, dk) {
         refresh();
       }).catch(() => {})
     : Promise.resolve();
-  await Promise.allSettled([s2P, textP, figureP, aiP]);
+  await Promise.allSettled([s2P, absP, textP, figureP]);
   if (S.deck !== dk) return;
-  try { RR.cache.set('deck-v5:' + it.id, {
+  dk.loading = false; dk.busy = !dk.fig && !dk.text && RR.readState.get(it.id) === 'busy';
+  refresh();
+  await aiP;
+  if (S.deck !== dk || !(dk.fig || dk.text)) return;   // an incomplete deck is never saved, so the next visit tries again
+  try { RR.cache.set('deck-v6:' + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
+  RR.disk.save({ ...dk, it }).catch(() => {});
 }
 function build() {
   const dk = S.deck, { it, sum } = dk, isPaper = it.type === 'paper';
   const cover = { cover: true, title: it.title, text: sum.inshort || it.inshort };
   let body;
   if (isPaper) {
-    const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '');
-    if (dk.storyKey !== key) { dk.story = RR.story(it, sum, dk.fig, allPapers(), dk.text || null); dk.storyKey = key; }
+    const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
+    if (dk.storyKey !== key) { dk.story = RR.story(it, sum, dk.fig, allPapers(), dk.text || null); dk.storyKey = key;
+      const q = dk.story.slides.findIndex(x => x.type === 'quiz');   // keep the same quiz (and answer order) while slides load
+      if (q >= 0) { if (dk.quiz) dk.story.slides[q] = dk.quiz; else dk.quiz = dk.story.slides[q]; } }
     body = dk.story.slides;
   } else {
     body = [...(sum.slides || []), ...foundationalConceptSlides(it)].map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
@@ -693,10 +726,22 @@ function build() {
   }
   if (isPaper && !slides.some(s => s.type === 'related')) slides.push({ type: 'related', icon: '🔗', title: 'Related & SOTA papers' });
   if (isPaper || it.url) slides.push({ src: true });
+  if (isPaper && dk.loading) { const t = slides.findIndex(x => TAIL.test(slideKey(x))); slides.splice(t < 0 ? slides.length : t, 0, { type: 'loading' }); }
+  if (isPaper && dk.slides) {
+    // keep the slides already seen in place; put everything new right after them
+    const byKey = new Map(slides.map(x => [slideKey(x), x])), cur = slideKey(dk.slides[dk.i]);
+    const seen = dk.slides.slice(0, dk.hi + 1).map(slideKey).filter(k => k !== 'loading' && byKey.has(k)), had = new Set(seen);
+    const rest = slides.filter(x => !had.has(slideKey(x)));
+    slides = [...seen.map(k => byKey.get(k)), ...rest];
+    const at = slides.findIndex(x => slideKey(x) === cur);
+    // waiting on the loading slide → move on to the first new slide as soon as there is one
+    dk.i = cur === 'loading' || at < 0 ? Math.min(cur === 'loading' ? seen.length : dk.i, slides.length - 1) : at;
+    dk.hi = Math.max(dk.i, seen.length - 1);
+  }
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
 }
-function closeDeck(pop = true) { $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; if (pop && location.hash.startsWith('#/r/')) history.back(); }
-function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; show(); }
+function closeDeck(pop = true) { $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
+function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; S.deck.hi = Math.max(S.deck.hi || 0, j); show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
 const flow = a => a?.length ? `<div class="flow flow-horizontal">${a.map((f, k) => (k ? '<div class="arrow" aria-hidden="true">→</div>' : '') + `<div class="flow-stage">${rich(f)}</div>`).join('')}</div>` : '';
 
@@ -712,6 +757,8 @@ function readState(dk) {
   if (f === undefined || (f === null && t === undefined)) return `<p class="readst wait"><span class="spin">📖 Opening the full paper…</span> figures, tables & sections load into the slides</p>`;
   if (f) return `<p class="readst ok">📖 Read the full paper (${esc(f.via || 'arXiv')}) · ${f.figs.length} figure${f.figs.length === 1 ? '' : 's'}${nT ? ` · ${nT} table${nT === 1 ? '' : 's'}` : ''}${nA ? ` · ${nA} algorithm${nA === 1 ? '' : 's'}` : ''}${f.sec?.contrib?.length ? ' · contributions' : ''}${f.sec?.lit?.length ? ' · lit review' : ''}</p>`;
   if (t) return `<p class="readst mid">📄 Read the open PDF (text only — figure images need arXiv HTML)${t.contrib?.length ? ' · contributions' : ''}${t.lit?.length ? ' · lit review' : ''}</p>`;
+  if (dk.loading) return `<p class="readst wait"><span class="spin">📄 Trying the open PDF…</span></p>`;
+  if (dk.busy) return `<p class="readst mid">⏳ The free page reader is busy or blocking arXiv right now, so figures couldn’t load. <button class="mini-btn" data-retry>Try again</button>${RR.settings.jinaKey ? '' : '<br>A free Jina key in ⚙ avoids most of these limits.'}</p>`;
   return `<p class="readst no">🔒 Full text isn’t openly readable — slides use abstract + metadata. Open the source on campus Wi-Fi for the PDF.</p>`;
 }
 const srcOfText = dk => dk.fig?.html || dk.text?.url || RR.sourceOf(dk.it).url;
@@ -733,8 +780,15 @@ function slideHTML(s, i, n) {
     const im = s.image;
     return `<div class="slide">${head}<figure class="concept-source-image"><img src="${esc(im.src)}" alt="${esc(im.title)}" loading="lazy" referrerpolicy="no-referrer"><figcaption>Wikimedia Commons search result · ${esc(im.title)} · ${esc(im.license || 'Check license')}</figcaption></figure>${A(im.page, 'View image, source and license ↗', 'mini-btn')}<p class="hint small">Related visual reference; not verified as the original paper architecture.</p></div>`;
   }
+  if (s.type === 'loading') {
+    const li = (ok, t) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '<span class="spin">…</span>'} ${t}</li>`;
+    return `<div class="slide">${num}<h3><span class="ico">📖</span>Loading the next slides</h3><div class="shimmer"></div>
+      <ul class="loadlist">${li(true, 'Title & paper details')}${li(!!it.abstract, 'Abstract')}${li(!!dk.fig, 'All figures & architecture')}${li(!!(dk.fig || dk.text), 'Method, results & tables')}${li(!!dk.relDone, 'Related papers')}</ul>
+      <p class="hint small">New slides open here by themselves. You can also swipe on.</p></div>`;
+  }
+  if (s.type === 'peers') return `<div class="slide">${head}<div class="rels">${s.peers.map(x => `<button class="rel" data-rel="${esc(x.id)}"><span class="rel-v">${esc(venueYear(x) || 'Paper')}</span><b>${esc(x.title)}</b></button>`).join('')}</div><p class="hint small">From your feed · tap one to open its slides</p></div>`;
   if (s.type === 'related') {
-    const r = dk.related;
+    const r = dk.loading && !dk.relDone && !dk.related.length ? undefined : dk.related;
     return `<div class="slide">${head}${r === undefined ? '<div class="shimmer"></div><p class="hint small">Finding similar papers live…</p>'
       : !r.length ? '<p class="hint">No related papers found right now.</p>'
       : `<div class="rels">${r.map(x => `<button class="rel" data-rel="${esc(x.id)}"><span class="rel-v">${esc(venueYear(x) || 'Paper')}</span><b>${esc(x.title)}</b><span class="rel-m">${esc(cite(x))}${x.cites ? ' · ' + x.cites + ' cites' : ''}${(x.date || '') > new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10) ? ' · <em>new</em>' : ''}</span></button>`).join('')}</div>
@@ -753,9 +807,9 @@ function slideHTML(s, i, n) {
   if (s.type === 'figure') return `<div class="slide">${head}${figHTML(s.fig, 'Figure')}${s.note ? `<div class="explain"><h4>Where the paper uses it</h4><blockquote>${rich(s.note)}</blockquote></div>` : ''}</div>`;
   if (s.type === 'table') return `<div class="slide">${head}<p class="tcap"><b>Table ${s.table.n}.</b> ${rich(s.table.caption, 260)}</p>
     <div class="ptable"><table>${s.table.rows.map((r, k) => `<tr>${r.map(c => k ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>
-    <p class="hint small">Reproduced from ${A(dk.fig.html, esc(cite(dk.it)), 'cite')} · swipe the table sideways</p></div>`;
+    <p class="hint small">Reproduced from ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')} · swipe the table sideways</p></div>`;
   if (s.type === 'algo') return `<div class="slide">${head}<p class="tcap"><b>Algorithm ${s.algo.n}.</b> ${rich(s.algo.caption)}</p>
-    <ol class="algo">${s.algo.lines.map(l => `<li>${esc(l.replace(/^\d+:\s*/, ''))}</li>`).join('')}</ol><p class="hint small">From ${A(dk.fig.html, esc(cite(dk.it)), 'cite')}</p></div>`;
+    <ol class="algo">${s.algo.lines.map(l => `<li>${esc(l.replace(/^\d+:\s*/, ''))}</li>`).join('')}</ol><p class="hint small">From ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')}</p></div>`;
   if (s.type === 'limits') return `<div class="slide">${head}${s.text ? `<div class="bubble warn">${rich(s.text)}</div><p class="hint small">${s.from === 'paper' ? 'From the paper’s own limitations / future-work text.' : 'AI-extracted from the abstract — check the paper.'}</p>`
     : `<p>The open text doesn’t state limitations explicitly. Good questions to ask while reading:</p><ul><li>Does it work on unseen generators / datasets?</li><li>Is it robust to compression, resizing and other real-world edits?</li><li>What does it cost (compute, data, labels)?</li></ul>`}</div>`;
   if (s.type === 'conclusion') return `<div class="slide">${head}<div class="explain"><blockquote>${rich(s.text)}</blockquote></div><p class="hint small">From the conclusion of ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')}</p></div>`;
@@ -847,14 +901,21 @@ function srcSlide(num) {
     <p class="hint small">Also: ${A(scholar(it), 'search Google Scholar')}${dk.s2?.s2id ? ' · ' + A('https://www.semanticscholar.org/paper/' + encodeURIComponent(dk.s2.s2id), 'Semantic Scholar page') : ''}</p>` : ''}
   </div>`;
 }
+function paintProgress() {   // progress bar + counter only: the slide itself stays untouched
+  const dk = S.deck, n = dk.slides.length, num = $('#deckStage .num');
+  $('#deckProgress').innerHTML = dk.slides.map((_, k) => `<i class="${k <= dk.i ? 'done' : ''}"></i>`).join('');
+  $('#deckCount').textContent = `${dk.i + 1} / ${n}${dk.loading ? '+' : ''}`;
+  if (num?.firstChild) num.firstChild.textContent = `${dk.i + 1} / ${n}`;
+  // fetch the next slides' images ahead, so each one is ready when you swipe
+  dk.slides.slice(dk.i + 1, dk.i + 4).filter(x => x.type === 'figfull').forEach(x => (x.fig.srcs || [x.fig.src]).forEach(u => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = dk.crops[u] || u; }));
+}
 function show() {
   const dk = S.deck; if (!dk || !dk.ready) return;
   const { slides, i } = dk, st = $('#deckStage'), prev = st.querySelector('.slide')?.scrollTop || 0, same = st.dataset.i == i;
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
   st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => im.remove(), { once: true }));
-  $('#deckProgress').innerHTML = slides.map((_, k) => `<i class="${k <= i ? 'done' : ''}"></i>`).join('');
-  $('#deckCount').textContent = `${i + 1} / ${slides.length}`;
+  paintProgress();
 }
 function onStageClick(e) {
   const dk = S.deck; if (!dk) return;
@@ -862,8 +923,9 @@ function onStageClick(e) {
   const z = e.target.closest('[data-zoom]');
   if (z) return openLightbox(+(z.dataset.n || z.dataset.zoom) || 0, z.src);
   const f = e.target.closest('[data-fig]'); if (f) { dk.figSel = dk.fig.figs.find(g => g.n === +f.dataset.fig); dk.explain = null; return show(); }
-  const rel = e.target.closest('[data-rel]'); if (rel) { const r = S.extra[rel.dataset.rel]; if (r) openDeck(r); return; }
+  const rel = e.target.closest('[data-rel]'); if (rel) { const r = S.extra[rel.dataset.rel] || findItem(rel.dataset.rel); if (r) openDeck(r); return; }
   if (e.target.closest('[data-cap]')) { dk.capOpen = !dk.capOpen; return show(); }
+  if (e.target.closest('[data-retry]')) { RR.resetDown(); dk.fig = undefined; dk.text = undefined; dk.busy = false; dk.loading = true; build(); show(); enrich(dk.it, dk); return; }
   if (e.target.closest('[data-ask]')) return openAsk(dk.it);
   if (e.target.closest('[data-explain]')) return doExplain();
   const op = e.target.closest('[data-opt]'); if (op) { if (dk.quizPick == null) { dk.quizPick = +op.dataset.opt; show(); } return; }
@@ -1044,7 +1106,7 @@ function onFeedClick(e) {
   const P = S.profile, a = b.dataset.act;
   if (a === 'open') openDeck(it);
   else if (a === 'like') { const on = !P.liked.includes(it.id); P.liked = on ? [...P.liked, it.id] : P.liked.filter(x => x !== it.id); if (on) { bump(it, 3); toast('Tuning For You…'); } saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '♥' : '♡'; }
-  else if (a === 'save') { const on = !P.saved[it.id]; if (on) { P.saved[it.id] = { ...it, abstract: (it.abstract || '').slice(0, 1500) }; bump(it, 2); } else delete P.saved[it.id]; saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? 'Saved' : 'Removed'); }
+  else if (a === 'save') { const on = !P.saved[it.id]; if (on) { P.saved[it.id] = { ...it, abstract: (it.abstract || '').slice(0, 1500) }; bump(it, 2); } else delete P.saved[it.id]; saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? 'Saved' : 'Removed'); if (on && it.type === 'paper') keepOffline(it).catch(() => {}); }
   else if (a === 'share') share(it);
   else if (a === 'ask') openAsk(it);
 }
@@ -1097,6 +1159,35 @@ function onSearchClick(e) {
 }
 
 // ---------------------------------------------------------------- settings
+function storageHTML() {
+  const k = RR.disk, c = k.counts();
+  if (window.PaperInShotNative) return '';
+  const st = k.state === 'on' ? `✓ Saving to <b>“${esc(k.name)}”</b> · ${c.folder} of ${c.all} paper${c.all === 1 ? '' : 's'} there` : k.state === 'ask' ? `Your folder <b>“${esc(k.name)}”</b> needs permission again.` : `${c.all} paper${c.all === 1 ? '' : 's'} saved inside the app.`;
+  return `<div id="storageBox"><h4>💾 Offline papers &amp; SD card</h4><p class="hint">${st}${k.error ? `<br>⚠️ ${esc(k.error)}` : ''}</p>${!k.supported ? '<p class="hint small">This browser can’t write to a folder. Use Chrome 132 or newer on Android to save to the SD card. Papers are still kept inside the app.</p>'
+    : `<div class="row2">${k.state === 'ask' ? '<button class="install-btn" data-disk="reconnect">Allow the folder again</button>' : ''}<button class="${k.state === 'none' ? 'install-btn' : 'ghost'}" data-disk="choose">${k.state === 'none' ? '📁 Choose SD card folder' : 'Change folder'}</button>${k.state !== 'none' ? '<button class="ghost" data-disk="forget">Stop saving there</button>' : ''}</div>`}${c.all ? '<button class="ghost" data-disk="clear">Delete offline papers</button>' : ''}</div>`;
+}
+async function onDisk(act) {
+  const k = RR.disk;
+  try {
+    if (act === 'clear') { if (confirm('Delete all offline papers, including the ones in your folder? Your stars stay.')) { await k.clear(); toast('Offline papers deleted'); } return; }
+    if (act === 'forget') { await k.forget(); return toast('Stopped. Files already in the folder stay there.'); }
+    if (act === 'reconnect') await k.reconnect(); else await k.choose();
+    if (k.state === 'on') { $('#diskSheet').classList.add('hidden'); toast(`Papers now save to “${k.name}”`); }
+  } catch (e) {
+    if (e.name === 'AbortError') return toast('No folder chosen');
+    toast(e.name === 'NotAllowedError' ? 'Permission was not given' : 'That folder can’t be written to. Make a new folder on the SD card and choose it.');
+  }
+}
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+/* First start after installing: ask for the SD-card folder. Browsers only open the folder picker after a tap, so this pop-up has one button. */
+function askDisk() {
+  if (window.PaperInShotNative || !RR.disk.supported || RR.disk.state !== 'none' || localStorage.getItem('rr_disk_asked')) return;
+  $('#diskSheet').classList.remove('hidden');
+}
+function mergeProfile(b) {   // bring back likes and stars from the folder, without removing anything here
+  const P = S.profile; P.liked = [...new Set([...P.liked, ...(Array.isArray(b.liked) ? b.liked : [])])];
+  P.saved = { ...(b.saved || {}), ...P.saved }; for (const [k, v] of Object.entries(b.terms || {})) P.terms[k] = Math.max(P.terms[k] || 0, +v || 0); saveProfile();
+}
 function renderSettings() {
   const s = RR.settings, ints = Object.entries(S.profile.terms).filter(([k]) => !k.startsWith('@')).sort((a, b) => b[1] - a[1]).slice(0, 24);
   const opt = (k, v, l) => `<button class="seg ${s[k] == v ? 'on' : ''}" data-set="${k}" data-val="${v}">${l}</button>`;
@@ -1104,6 +1195,7 @@ function renderSettings() {
   $('#settingsBody').innerHTML = `
     <div class="sheet-head"><h3>Customise</h3><button class="icon-btn" data-close aria-label="Close">✕</button></div>
     ${S.installEvt ? '<button class="install-btn" id="installBtn">⤓ Install PaperInShot on this device</button>' : `<p class="hint small">${/iphone|ipad/i.test(navigator.userAgent) ? 'To install: Safari → Share → “Add to Home Screen”.' : 'To install: browser menu → “Install app” / “Add to Home screen”.'}</p>`}
+    ${storageHTML()}
     <h4>Theme</h4><div class="segs">${opt('theme', 'midnight', '🌙 Midnight')}${opt('theme', 'paper', '📜 Paper')}${opt('theme', 'neon', '⚡ Neon')}${opt('theme', 'ocean', '🌊 Ocean')}</div>
     <h4>Accent</h4><div class="swatches">${['', '#ff5a5f', '#7c5cff', '#00c2a8', '#ff9f1c', '#3a86ff', '#e63946'].map(c => `<button data-accent="${c}" class="sw ${s.accent === c ? 'on' : ''}" data-c="${c}" aria-label="accent ${c || 'default'}"></button>`).join('')}</div>
     <h4>Card cover</h4><div class="segs">${opt('hero', 'figure', 'Architecture figure')}${opt('hero', 'gradient', 'Paper header only')}</div>
@@ -1133,6 +1225,7 @@ function onSettingsClick(e) {
   const s = RR.settings, t = e.target;
   if (t.closest('[data-close]') || t === $('#settingsSheet')) return $('#settingsSheet').classList.add('hidden');
   if (t.id === 'installBtn') { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; renderSettings(); }); return; }
+  const dsk = t.closest('[data-disk]'); if (dsk) return onDisk(dsk.dataset.disk);
   const set = t.closest('[data-set]');
   if (set) {
     const k = set.dataset.set, v = isNaN(set.dataset.val) ? set.dataset.val : +set.dataset.val; s[k] = v; RR.saveSettings();
@@ -1153,7 +1246,7 @@ function onSettingsClick(e) {
     }
     // get the newest web version: drop the offline copy + cached paper data, then reload
     toast('Updating to the latest version…'); RR.cache.clear();
-    Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.map(k => caches.delete(k))))])
+    Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.filter(k => k !== 'pis-figs').map(k => caches.delete(k))))])
       .catch(() => {}).finally(() => location.reload());
   }
   if (t.id === 'resetProfile' && confirm('Clear likes, saves and interests?')) { localStorage.removeItem(PKEY); S.profile = load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }); renderSettings(); render(); }
@@ -1253,8 +1346,21 @@ function wire() {
     const f = e.target.closest('[data-field]'); if (f) { RR.settings[f.dataset.field] = f.value.trim(); RR.saveSettings(); toast('Saved'); if (/^(oaKey|ieeeKey|s2Key|jinaKey)$/.test(f.dataset.field) && f.value.trim()) { RR.resetDown(); sync(true); } }
   });
   $('#settingsSheet').addEventListener('submit', e => { e.preventDefault(); const v = $('#interestInput').value.trim().toLowerCase(); if (!v) return; S.profile.terms[v] = (S.profile.terms[v] || 0) + 8; tokens(v).forEach(k => S.profile.terms[k] = (S.profile.terms[k] || 0) + 3); saveProfile(); renderSettings(); S.interest = []; sync(); });
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; $('#btnInstall').classList.remove('hidden'); });
-  $('#btnInstall').addEventListener('click', () => { if (S.installEvt) { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; $('#btnInstall').classList.add('hidden'); }); } });
+  const bi = $('#btnInstall'); if (!installed() && !window.PaperInShotNative) bi.classList.remove('hidden');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; });
+  bi.addEventListener('click', () => {
+    if (!S.installEvt) return toast(/iphone|ipad/i.test(navigator.userAgent) ? 'Safari → Share → Add to Home Screen' : 'Open the browser menu ⋮ → Install app');
+    S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; });
+  });
+  window.addEventListener('appinstalled', () => { bi.classList.add('hidden'); askDisk(); });
+  $('#diskSheet').addEventListener('click', e => { const d = e.target.closest('[data-disk]'); if (d) return onDisk(d.dataset.disk); if (e.target.closest('[data-close]')) { localStorage.setItem('rr_disk_asked', '1'); e.currentTarget.classList.add('hidden'); toast('You can choose a folder any time in ⚙'); } });
+  RR.disk.onchange = () => { const back = RR.disk.restoredProfile; if (back) { RR.disk.restoredProfile = null; mergeProfile(back); } const box = $('#storageBox'); if (box) box.outerHTML = storageHTML(); if (S.tab === 'saved' && !S.deck) render(); };
+  RR.disk.onchange();
+  RR.disk.ready.then(() => {
+    if (installed()) askDisk();
+    // if Android took the permission back, the first tap asks for it again
+    if (RR.disk.state === 'ask') document.addEventListener('click', e => { if (!e.target.closest('[data-disk]')) RR.disk.reconnect().catch(() => {}); }, { once: true, capture: true });
+  });
   window.PaperInShotRefresh = () => {
     if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true);
   };

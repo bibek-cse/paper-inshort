@@ -496,3 +496,6 @@ a.cite{color:var(--accent2);text-decoration:underline;text-decoration-thickness:
 .slide .flow.flow-horizontal{display:flex;flex-direction:row;align-items:stretch;gap:7px;overflow-x:auto;max-width:100%;padding:12px 3px 18px;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
 .slide .flow-horizontal .flow-stage{flex:0 0 min(48%,190px);min-width:125px;display:flex;align-items:center;justify-content:center;text-align:center;min-height:100px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:13px;line-height:1.4;scroll-snap-align:start;overflow-wrap:anywhere}
 .slide .flow-horizontal .arrow{display:flex;align-items:center;justify-content:center;flex:0 0 15px;font-size:20px;line-height:1;color:var(--muted);background:transparent;border:0;padding:0}
+
+.slide .loadlist{list-style:none;padding:0;margin:16px 0}.slide .loadlist li::before{content:none;display:none}.slide .loadlist li{padding:8px 0;color:var(--mute)}.slide .loadlist li.ok{color:inherit}
+.inst-btn{border:1px solid var(--line);background:none;color:inherit;border-radius:10px;padding:7px 10px;font:700 12px/1 inherit;white-space:nowrap}.inst-btn.hidden{display:none}.steps{padding-left:20px;line-height:1.7}#diskSheet .ghost.wide{margin:8px 0 0}#storageBox .row2{flex-wrap:wrap}
