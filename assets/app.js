@@ -1097,14 +1097,6 @@ function onSearchClick(e) {
 }
 
 // ---------------------------------------------------------------- settings
-function sourceRows() {   // live health of every paper source this session
-  return Object.entries(RR.SOURCES).map(([id, src]) => {
-    const st = RR.srcStats[id], needKey = src.key && !RR.settings[src.key];
-    const state = needKey ? ['🔑', 'add key to enable'] : !st ? ['·', RR.fromCache ? 'cached, not called yet' : 'not needed yet']
-      : st.ok ? ['✓', `${st.n} papers${st.fails ? ` · ${st.fails} failed` : ''}`] : ['✗', esc(st.err || 'failed')];
-    return `<div class="src ${needKey ? 'key' : !st ? 'idle' : st.ok ? 'ok' : 'bad'}"><b>${state[0]} ${esc(src.name)}</b><span>${state[1]}</span><small>${esc(src.note)}</small></div>`;
-  }).join('');
-}
 function renderSettings() {
   const s = RR.settings, ints = Object.entries(S.profile.terms).filter(([k]) => !k.startsWith('@')).sort((a, b) => b[1] - a[1]).slice(0, 24);
   const opt = (k, v, l) => `<button class="seg ${s[k] == v ? 'on' : ''}" data-set="${k}" data-val="${v}">${l}</button>`;
@@ -1131,11 +1123,9 @@ function renderSettings() {
       <label class="toggle"><input type="checkbox" id="remember" ${s.rememberKeys ? 'checked' : ''}> Remember keys on this device (otherwise cleared when the tab closes)</label>
     </details>
     <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('ieeeKey', 'IEEE Xplore API key: free at developer.ieee.org (adds IEEE Transactions abstracts)', 'password')}${fld('s2Key', 'Semantic Scholar API key: free at semanticscholar.org/product/api', 'password')}${fld('jinaKey', 'Jina key: free at jina.ai, turns on automatic web search for papers + more figures', 'password')}<p class="hint small">Keys stay on this device and are sent only to their own provider.</p></details>
-    <h4>📡 Paper sources</h4><div class="segs">${opt('trending', 1, '🔥 Hugging Face trending on')}${opt('trending', 0, 'Off')}</div>
-    <div class="srclist">${sourceRows()}</div>
     <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
-    <p class="hint small">Papers: OpenAlex · Crossref · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC · web search (Jina). Google Scholar opens as a link (it has no API). Deadlines &amp; CORE ranks: ccf-deadlines.</p>
+    <p class="hint small">Papers: OpenAlex · Crossref · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC · web search (Jina). Deadlines &amp; CORE ranks: ccf-deadlines.</p>
     <div class="about"><b>About</b><br>PaperInShot — design, code, icon and curated content © ${OWNER.year} ${OWNER.name} (@${OWNER.gh}). All rights reserved. Copying, re-hosting or redistributing this app or its code without written permission is not allowed. Paper metadata belongs to its publishers and authors.</div>${COPY}`;
   $('#settingsBody').querySelectorAll('.sw').forEach(b => { b.style.background = b.dataset.c || 'conic-gradient(#ff5a5f,#7c5cff,#00c2a8,#ff5a5f)'; });
 }
@@ -1149,7 +1139,6 @@ function onSettingsClick(e) {
     if (k === 'theme') applyTheme();
     if (['quality', 'preprint', 'campus'].includes(k)) { sessionStorage.removeItem('rr_net'); S.byDomain = {}; S.interest = []; sync(); }
     if (k === 'hero') render();
-    if (k === 'trending') { S.trending = []; RR.cache.set('hf:trend:v1', null); if (v) sync(true, true); else render(); }
     return renderSettings();
   }
   const ac = t.closest('[data-accent]'); if (ac) { s.accent = ac.dataset.accent; RR.saveSettings(); applyTheme(); return renderSettings(); }

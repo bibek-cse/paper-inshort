@@ -291,15 +291,17 @@ RR.searchWorks = async ({ query, months = 24, page = 1, perPage = 100, sort = 'p
 // ------------------------------------------------------------------ Crossref (newest IEEE / ACM publications, incl. Early Access)
 const XR_MEMBERS = { ieee: 263, acm: 320 };
 const stripTags = s => (s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/^\s*(abstract)\s*/i, '').trim();
-RR.crossref = async (query, domain, { months = 8, rows = 80 } = {}) => {
+let xrChain = Promise.resolve();   // Crossref's keyless pool allows one request at a time, so calls queue up
+const xrQueued = fn => { const r = xrChain.then(fn, fn); xrChain = r.catch(() => {}); return r; };
+RR.crossref = async (query, domain, { months = 8, rows = 100 } = {}) => {
   const from = new Date(Date.now() - months * 30.4 * 864e5).toISOString().slice(0, 10);
   const p = new URLSearchParams({
     'query.bibliographic': query.replace(/"|\bOR\b/g, ' ').replace(/\s+/g, ' '), rows, sort: 'relevance',
-    filter: `from-pub-date:${from}`,
+    filter: `from-pub-date:${from},until-pub-date:${TODAY()},type:journal-article,type:proceedings-article`,
     select: 'DOI,title,author,container-title,published,abstract,is-referenced-by-count,URL,link',
   });
   if (RR.settings.email) p.set('mailto', RR.settings.email);
-  const j = await RR.json('https://api.crossref.org/works?' + p, {}, 8000);
+  const j = await xrQueued(() => RR.json('https://api.crossref.org/works?' + p, {}, 15000));
   const kw = RR.DOMAINS[domain]?.kw;
   return (j.message?.items || []).map(it => {
     const title = RR.tex(stripTags((it.title || [])[0])), abstract = RR.smooth(RR.tex(stripTags(it.abstract)));
@@ -355,15 +357,6 @@ RR.europePmcSearch = async (q, domain) => {
   }, 'Europe PMC', domain));
 };
 // ------------------------------------------------------------------ more free sources + live source health
-RR.SOURCES = {
-  openalex: { name: 'OpenAlex', note: 'main catalogue · a free key in ⚙ gives 10× more' },
-  crossref: { name: 'Crossref', note: 'newest IEEE / ACM incl. Early Access' },
-  ieee: { name: 'IEEE Xplore', note: 'needs a free key (developer.ieee.org)', key: 'ieeeKey' },
-  s2: { name: 'Semantic Scholar', note: 'needs a free key (semanticscholar.org/product/api)', key: 's2Key' },
-  hf: { name: 'Hugging Face trending', note: 'community-upvoted AI papers' },
-  web: { name: 'Web search', note: 'CVF · ISCA · IEEE · ACM · OpenReview pages, via a free Jina key (jina.ai)', key: 'jinaKey' },
-  epmc: { name: 'Europe PMC', note: 'fallback when results are thin' },
-};
 RR.srcStats = {};
 RR.track = (id, p) => Promise.resolve(p).then(v => {
   const st = RR.srcStats[id] || (RR.srcStats[id] = { n: 0, fails: 0 });
@@ -466,34 +459,45 @@ RR.googleScholarUrl = query => 'https://scholar.google.com/scholar?' + new URLSe
    papers without abstracts are included, because you can open them directly. */
 async function collect(q, domain, months = 24) {
   const allowed = RR.allowedTiers(), campus = RR.campus.on, seen = new Set(), top = [], pre = [];
+  const byKey = new Map();
   const add = p => {
     RR.fixDate(p);
-    const k = titleKey(p.title); if (!p.title || seen.has(k)) return; seen.add(k);
+    const k = titleKey(p.title); if (!p.title) return;
+    if (seen.has(k)) {   // same paper from another source: fill in what the first copy lacked
+      const o = byKey.get(k);
+      if (o) for (const f of ['abstract', 'insts', 'pdf', 'arxiv', 'related', 'nAuthors']) if ((!o[f] || (Array.isArray(o[f]) && !o[f].length)) && p[f]) o[f] = p[f];
+      if (o && p.cites > (o.cites || 0)) o.cites = p.cites;
+      return;
+    }
+    seen.add(k); byKey.set(k, p);
     if (!p.abstract && !campus && !p.venue) return;
     if (p.tier === 'Pre') pre.push(p);
     else if (!allowed || allowed.includes(p.tier)) top.push(p);
   };
-  // Primary sources run in parallel; each is tracked in the ⚙ Sources panel and skipped automatically if it fails.
+  // 1) Crossref is the primary source: free, no key, no daily cap. Optional keyed sources run alongside it.
   const T = RR.track;
   const side = Promise.all([
-    T('crossref', RR.crossref(q, domain, { rows: 40 })),
     RR.settings.ieeeKey ? T('ieee', RR.ieeeSearch(q, domain)) : [],
     RR.settings.s2Key ? T('s2', RR.semanticSearch(q, domain)) : [],
-    RR.settings.jinaKey && navigator.onLine ? T('web', RR.webSearch(q, domain)) : [],
+    RR.settings.jinaKey ? T('web', RR.webSearch(q, domain)) : [],
   ]);
-  const maxPages = campus ? 2 : 1;
-  for (let page = 1; page <= maxPages; page++) {
-    let raw;
-    try { raw = await RR.searchWorks({ query: q, months, page }); T('openalex', Promise.resolve(raw)); }
-    catch (e) { T('openalex', Promise.reject(e)); break; }
-    raw.forEach(w => add(RR.fixDate(RR.normalizeWork(w, domain))));
-    if (top.length >= 120 || raw.length < 100) break;
+  (await T('crossref', RR.crossref(q, domain))).forEach(add);
+  // 2) OpenAlex adds abstracts, institutions and older top papers. Keyless OpenAlex allows ~100 searches a day,
+  //    so each topic uses it at most every 6 h (or whenever Crossref came back thin, or with your own key).
+  const oaKey = 'oa-at:' + q.toLowerCase(), oaDue = RR.settings.oaKey || top.length < 15 || !RR.cache.get(oaKey, 6);
+  if (oaDue) {
+    const maxPages = campus ? 2 : 1;
+    for (let page = 1; page <= maxPages; page++) {
+      let raw;
+      try { raw = await RR.searchWorks({ query: q, months, page }); RR.cache.set(oaKey, 1); }
+      catch (e) { break; }
+      raw.forEach(w => add(RR.fixDate(RR.normalizeWork(w, domain))));
+      if (top.length >= 120 || raw.length < 100) break;
+    }
   }
   (await side).flat().forEach(add);
-  // Fallbacks only when coverage is still thin.
-  if (top.length < 8) {
-    (await T('epmc', RR.europePmcSearch(q, domain))).forEach(add);
-  }
+  // 3) Europe PMC when coverage is still thin.
+  if (top.length < 8) (await T('epmc', RR.europePmcSearch(q, domain))).forEach(add);
   if (top.length < 5) {   // thin recent window → add the most-cited top-venue papers
     try { (await RR.searchWorks({ query: q, months: 60, sort: 'cited_by_count:desc' })).forEach(w => { const p = RR.normalizeWork(w, domain); if (p.tier !== 'Pre') add(p); }); } catch (e) {}
   }
