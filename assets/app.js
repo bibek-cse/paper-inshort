@@ -378,7 +378,7 @@ function card(it, why) {
   return `<section class="reel" data-id="${esc(it.id)}"><article class="card">
     ${heroHTML(it)}
     <div class="body" data-open>
-      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}</div>
+      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}${it.web ? '<span class="cites" title="Found by web search">🌐 web</span>' : ''}</div>
       <h2>${esc(it.title)}</h2>
       <p class="inshort">${esc(it.inshort || RR.quickSummary(it).inshort)}</p>
       ${why ? `<div class="reasons">● because you follow “${esc(why)}”</div>` : ''}
@@ -1072,12 +1072,13 @@ async function liveSearch(q, full = false) {
     .filter(o => o.s >= need).sort((a, b) => b.s - a.s).slice(0, 5).map(o => o.x) : [];
   box.innerHTML = (local.length ? `<h4>In your feed</h4>${local.map(resultRow).join('')}` : '') + `<h4>From the internet</h4><div class="loader small"><div class="shimmer"></div>Searching “${esc(q)}”…</div>`;
   let net = [];
-  try { net = full ? await RR.queryPapers(q) : await RR.quickSearch(q); } catch (e) { if (my === searchSeq) box.querySelector('.loader').outerHTML = '<p class="hint">Live search failed — are you online?</p>'; return; }
+  try { net = full ? await RR.queryPapers(q) : await RR.quickSearch(q); } catch (e) { if (my === searchSeq) box.querySelector('.loader').outerHTML = `<p class="hint">Live search failed — are you online? ${A(RR.googleScholarUrl(q), 'Try Google Scholar ↗')}</p>`; return; }
   if (my !== searchSeq) return;   // a newer query is on screen
   const seen = new Set(local.map(x => x.id)), rest = net.filter(x => !seen.has(x.id));
   box.innerHTML = (local.length ? `<h4>In your feed</h4>${local.map(resultRow).join('')}` : '') +
     `<h4>From the internet · ${rest.length} papers</h4>${rest.map(resultRow).join('') || '<p class="hint">No matches. Try other words or ⚙ → Venue quality: All.</p>'}` +
-    (!full && rest.length ? `<button class="ghost wide" data-full="${esc(q)}">More results for “${esc(q)}” ›</button>` : '');
+    (!full && rest.length ? `<button class="ghost wide" data-full="${esc(q)}">More results for “${esc(q)}” ›</button>` : '') +
+    `<p class="hint websearch">${A(RR.googleScholarUrl(q), '🔎 Open in Google Scholar ↗', 'ghost wide')}${!full ? '' : RR.settings.jinaKey ? '' : '<br>Add a free Jina key in ⚙ to also search CVPR/ICCV, IEEE, ACM and ISCA pages automatically.'}</p>`;
 }
 function rememberSearch(q) {
   q = q.trim().slice(0, 200); if (!q) return; const P = S.profile;
@@ -1129,12 +1130,12 @@ function renderSettings() {
       ${fld('llmKey', 'API key', 'password')}${fld('llmModel', 'Model (blank = ' + (s.llm === 'gemini' ? 'gemini-2.5-flash' : 'openrouter/auto') + ')')}${s.llm === 'openai' ? fld('llmBase', 'https base URL') : ''}
       <label class="toggle"><input type="checkbox" id="remember" ${s.rememberKeys ? 'checked' : ''}> Remember keys on this device (otherwise cleared when the tab closes)</label>
     </details>
-    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('ieeeKey', 'IEEE Xplore API key: free at developer.ieee.org (adds IEEE Transactions abstracts)', 'password')}${fld('s2Key', 'Semantic Scholar API key: free at semanticscholar.org/product/api', 'password')}${fld('jinaKey', 'Jina Reader key (more figure lookups)', 'password')}<p class="hint small">Keys stay on this device and are sent only to their own provider.</p></details>
+    <details><summary><h4>⚡ API limits (recommended)</h4></summary>${fld('email', 'Email for OpenAlex/Crossref polite pool')}${fld('oaKey', 'OpenAlex API key: free at openalex.org/settings/api, gives 10× more daily paper fetches', 'password')}${fld('ieeeKey', 'IEEE Xplore API key: free at developer.ieee.org (adds IEEE Transactions abstracts)', 'password')}${fld('s2Key', 'Semantic Scholar API key: free at semanticscholar.org/product/api', 'password')}${fld('jinaKey', 'Jina key: free at jina.ai, turns on automatic web search for papers + more figures', 'password')}<p class="hint small">Keys stay on this device and are sent only to their own provider.</p></details>
     <h4>📡 Paper sources</h4><div class="segs">${opt('trending', 1, '🔥 Hugging Face trending on')}${opt('trending', 0, 'Off')}</div>
     <div class="srclist">${sourceRows()}</div>
     <button class="install-btn" id="forceUpdate">⟳ Update App &amp; Latest Version</button>
     <div class="row2"><button class="ghost" id="clearCache">Clear cache</button><button class="ghost" id="resetProfile">Reset likes &amp; interests</button></div>
-    <p class="hint small">Papers: OpenAlex · Crossref · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC. Deadlines &amp; CORE ranks: ccf-deadlines.</p>
+    <p class="hint small">Papers: OpenAlex · Crossref · IEEE Xplore · Semantic Scholar · Hugging Face · Europe PMC · web search (Jina). Google Scholar opens as a link (it has no API). Deadlines &amp; CORE ranks: ccf-deadlines.</p>
     <div class="about"><b>About</b><br>PaperInShot — design, code, icon and curated content © ${OWNER.year} ${OWNER.name} (@${OWNER.gh}). All rights reserved. Copying, re-hosting or redistributing this app or its code without written permission is not allowed. Paper metadata belongs to its publishers and authors.</div>${COPY}`;
   $('#settingsBody').querySelectorAll('.sw').forEach(b => { b.style.background = b.dataset.c || 'conic-gradient(#ff5a5f,#7c5cff,#00c2a8,#ff5a5f)'; });
 }
@@ -1260,7 +1261,7 @@ function wire() {
   $('#settingsSheet').addEventListener('click', onSettingsClick);
   $('#settingsSheet').addEventListener('change', e => {
     if (e.target.id === 'remember') { RR.settings.rememberKeys = e.target.checked; RR.saveSettings(); return toast(e.target.checked ? 'Keys remembered on this device' : 'Keys kept for this session only'); }
-    const f = e.target.closest('[data-field]'); if (f) { RR.settings[f.dataset.field] = f.value.trim(); RR.saveSettings(); toast('Saved'); if (/^(oaKey|ieeeKey|s2Key)$/.test(f.dataset.field) && f.value.trim()) { RR.resetDown(); sync(true); } }
+    const f = e.target.closest('[data-field]'); if (f) { RR.settings[f.dataset.field] = f.value.trim(); RR.saveSettings(); toast('Saved'); if (/^(oaKey|ieeeKey|s2Key|jinaKey)$/.test(f.dataset.field) && f.value.trim()) { RR.resetDown(); sync(true); } }
   });
   $('#settingsSheet').addEventListener('submit', e => { e.preventDefault(); const v = $('#interestInput').value.trim().toLowerCase(); if (!v) return; S.profile.terms[v] = (S.profile.terms[v] || 0) + 8; tokens(v).forEach(k => S.profile.terms[k] = (S.profile.terms[k] || 0) + 3); saveProfile(); renderSettings(); S.interest = []; sync(); });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; $('#btnInstall').classList.remove('hidden'); });

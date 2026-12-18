@@ -361,6 +361,7 @@ RR.SOURCES = {
   ieee: { name: 'IEEE Xplore', note: 'needs a free key (developer.ieee.org)', key: 'ieeeKey' },
   s2: { name: 'Semantic Scholar', note: 'needs a free key (semanticscholar.org/product/api)', key: 's2Key' },
   hf: { name: 'Hugging Face trending', note: 'community-upvoted AI papers' },
+  web: { name: 'Web search', note: 'CVF · ISCA · IEEE · ACM · OpenReview pages, via a free Jina key (jina.ai)', key: 'jinaKey' },
   epmc: { name: 'Europe PMC', note: 'fallback when results are thin' },
 };
 RR.srcStats = {};
@@ -418,6 +419,48 @@ RR.hfTrending = async () => {
   if (list.length) RR.cache.set('hf:trend:v1', top);
   return top;
 };
+/* Web search (Jina s.jina.ai, free key): finds papers on publisher/proceedings sites that the catalogues
+   haven't indexed yet. Google Scholar has no API and blocks automated access, so it is offered as a link instead. */
+const WEB_SITES = ['openaccess.thecvf.com', 'isca-archive.org', 'ieeexplore.ieee.org', 'dl.acm.org', 'openreview.net'];
+const CVF = { CVPR: 'Computer Vision and Pattern Recognition', ICCV: 'International Conference on Computer Vision', WACV: 'Winter Conference on Applications of Computer Vision' };
+function webPaper(r, domain) {
+  const url = RR.safeUrl(r.url || ''); if (!url) return null;
+  let title = String(r.title || '').trim(), venue = '', year = '', m;
+  if ((m = url.match(/thecvf\.com\/content\/(?:[a-z_]*\/)?(CVPR|ICCV|WACV)_?(\d{4})\/(?:html|papers)\/([^/]+?)_(?:CVPR|ICCV|WACV)_\d{4}_paper/i))) {
+    if (/workshop|_W\//i.test(url)) return null;
+    venue = CVF[m[1].toUpperCase()]; year = m[2];
+    if (/open access repository/i.test(title) || !title) title = m[3].split('_').slice(1).join(' ');   // "Kim_Robust_Image_..." → title
+  } else if ((m = url.match(/isca-archive\.org\/interspeech_(\d{4})\//i))) {
+    venue = 'Interspeech'; year = m[1]; title = title.replace(/^ISCA Archive\s*[-–|:]\s*/i, '');
+  } else if (/ieeexplore\.ieee\.org\/document\//.test(url)) {
+    const parts = title.split(/\s+\|\s+/); title = parts[0];
+    if (!/journals?/i.test(parts.slice(1).join(' '))) return null;   // only IEEE journals/Transactions (conference names are not given)
+    venue = 'IEEE Transactions';
+  } else if (/dl\.acm\.org\/doi\//.test(url)) {
+    const parts = title.split(/\s+\|\s+/); title = parts[0]; venue = parts[1] || '';
+  } else if (/openreview\.net\/forum/.test(url)) {
+    title = title.replace(/\s*\|\s*OpenReview\s*$/i, ''); venue = 'OpenReview';
+  } else return null;
+  title = title.replace(/\s+/g, ' ').trim(); if (title.length < 12) return null;
+  const doi = (url.match(/dl\.acm\.org\/doi\/(?:abs\/|full\/|pdf\/)?(10\.\d{4,}\/[^?#]+)/i) || [])[1] || '';
+  const p = fallbackPaper({ id: url.replace(/^https?:\/\//, ''), title, abstract: String(r.description || '').trim(), venue, doi, url }, 'Web search', domain);
+  if (venue === 'IEEE Transactions') Object.assign(p, { tier: 'IEEE', venueShort: 'IEEE Trans' });
+  if (venue === 'OpenReview') Object.assign(p, { tier: 'Pre', venueShort: 'OpenReview' });
+  if (year) p.year = year;
+  p.web = true;
+  return p;
+}
+RR.webSearch = async (q, domain) => {
+  const key = RR.settings.jinaKey; if (!key) return [];
+  const ck = 'web:v1:' + q.toLowerCase(), c = RR.cache.get(ck, 12); if (c) return c;   // ≤ 2 searches per topic per day
+  const query = phrases(q).slice(0, 3).map(t => '"' + t + '"').join(' OR ');
+  const url = 'https://s.jina.ai/' + encodeURIComponent(query) + '?' + WEB_SITES.map(s => 'site=' + s).join('&');
+  const j = await RR.json(url, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json', 'X-Respond-With': 'no-content' } }, 25000);
+  const kw = RR.DOMAINS[domain]?.kw;
+  const out = (j.data || []).map(r => webPaper(r, domain)).filter(p => p && (!kw || kw.test(p.title + ' ' + p.abstract)));
+  RR.cache.set(ck, out);
+  return out;
+};
 RR.googleScholarUrl = query => 'https://scholar.google.com/scholar?' + new URLSearchParams({q: query});
 /* Collect papers for one query: OpenAlex (+ Crossref IEEE/ACM). On a campus network, more pages and paywalled
    papers without abstracts are included, because you can open them directly. */
@@ -436,6 +479,7 @@ async function collect(q, domain, months = 24) {
     T('crossref', RR.crossref(q, domain, { rows: 40 })),
     RR.settings.ieeeKey ? T('ieee', RR.ieeeSearch(q, domain)) : [],
     RR.settings.s2Key ? T('s2', RR.semanticSearch(q, domain)) : [],
+    RR.settings.jinaKey && navigator.onLine ? T('web', RR.webSearch(q, domain)) : [],
   ]);
   const maxPages = campus ? 2 : 1;
   for (let page = 1; page <= maxPages; page++) {
