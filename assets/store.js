@@ -65,10 +65,11 @@ async function writePaper(rec, withPdf) {   // needs state 'on'
 async function keepFigures(rec) {   // offline copy inside the app (served by the service worker)
   if (!window.caches) return; const c = await caches.open(FIGS);
   for (const u of (rec.fig?.figs || []).flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 24)) {
-    if (rec.files?.[u] || await c.match(u)) continue;
-    try { await c.put(u, await fetch(u, { mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer' })); } catch (e) {}
+    if (await c.match(u)) continue;   // kept even when the card has the file: Android may not let us read the card next time
+    const o = { credentials: 'omit', referrerPolicy: 'no-referrer' };
+    try { const x = await fetch(u, { ...o, mode: 'cors' }); if (x.ok) await c.put(u, x); } catch (e) { try { await c.put(u, await fetch(u, { ...o, mode: 'no-cors' })); } catch (e2) {} }
   }
-  const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 200))) await c.delete(k);
+  const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 400))) await c.delete(k);
 }
 const saveIndex = async () => { await put('kv', 'index', D.index); if (D.state === 'on') await write(D.dir, 'index.json', JSON.stringify(D.index)); };
 D.has = id => !!D.index[id];
@@ -76,8 +77,10 @@ D.save = (rec, withPdf) => serial(async () => {
   const id = rec.it.id, old = D.index[id]; let r = { it: rec.it, sum: rec.sum, fig: rec.fig || null, text: rec.text || null, s2: rec.s2 || null, related: (rec.related || []).slice(0, 20), t: Date.now() };
   const prev = old && await get('papers', id); if (prev) { if (!r.fig && !r.text) Object.assign(r, { sum: prev.sum, fig: prev.fig, text: prev.text, s2: prev.s2, related: prev.related }); r.files = prev.files; r.pdf = prev.pdf; }
   const entry = { it: rec.it, t: r.t, slug: '', figs: r.fig?.figs?.length || 0 };
-  await put('papers', id, r); D.index[id] = { ...entry, slug: old?.slug || '' };
-  if (D.state === 'on') { try { D.index[id].slug = await writePaper(r, withPdf); D.index[id].pdf = !!r.pdf; D.error = ''; await put('papers', id, r); } catch (e) { fail(e); } }
+  await put('papers', id, r);
+  const richer = !prev || (!!(r.fig || r.text) && !(prev.fig || prev.text));   // the card still has the short version
+  D.index[id] = { ...entry, slug: old?.slug || '', stale: !!old?.stale || richer };
+  if (D.state === 'on') { try { D.index[id].slug = await writePaper(r, withPdf); D.index[id].stale = false; D.index[id].pdf = !!r.pdf; D.error = ''; await put('papers', id, r); } catch (e) { fail(e); } }
   await keepFigures(r).catch(() => {});
   try { await saveIndex(); } catch (e) { fail(e); }
   changed(); return D.index[id];
@@ -86,6 +89,7 @@ D.get = async id => {
   const e = D.index[id]; if (!e) return null;
   let r = await get('papers', id).catch(() => null);
   if (!r && e.slug && D.state === 'on') { try { r = await readJSON(await paperDir(e.slug), 'paper.json'); } catch (x) {} }
+  if (r && D.state !== 'on' && navigator.onLine) keepFigures(r).catch(() => {});
   return r || null;
 };
 D.figures = async rec => {   // figure url → object URL of the file in the folder
@@ -94,7 +98,7 @@ D.figures = async rec => {   // figure url → object URL of the file in the fol
   return out;
 };
 D.list = () => Object.values(D.index).sort((a, b) => b.t - a.t).map(e => e.it);
-D.counts = () => { const a = Object.values(D.index); return { all: a.length, folder: a.filter(e => e.slug).length }; };
+D.counts = () => { const a = Object.values(D.index); return { all: a.length, folder: a.filter(e => e.slug && !e.stale).length }; };
 
 // ---- likes, stars and interests (never the API keys: files on an SD card can be read by other apps)
 let lastProfile = '';
@@ -113,7 +117,7 @@ async function attach(restore) {   // folder is readable and writable: merge wha
   });
   changed(); if (!D.restoredProfile) D.backup();   // never overwrite a backup the app hasn't merged yet
   serial(async () => {
-    for (const [id, e] of Object.entries(D.index)) { if (e.slug || D.state !== 'on') continue; const r = await get('papers', id); if (r) { e.slug = await writePaper(r); await put('papers', id, r); changed(); } }
+    for (const [id, e] of Object.entries(D.index)) { if ((e.slug && !e.stale) || D.state !== 'on') continue; const r = await get('papers', id); if (r) { e.slug = await writePaper(r); e.stale = false; await put('papers', id, r); changed(); } }
     await saveIndex();
   }).catch(fail);
 }

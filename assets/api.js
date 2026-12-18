@@ -107,7 +107,7 @@ const DOWN_KEY = 'rr_down_v1';
 const down = (() => { try { return JSON.parse(sessionStorage.getItem(DOWN_KEY)) || {}; } catch (e) { return {}; } })();
 const hostOf = u => { try { return new URL(u, location.href).host; } catch (e) { return ''; } };
 /* r.jina.ai reads pages for us. It can block ONE site (e.g. arxiv.org) while others still work, so it is tracked per target site. */
-const downKeyOf = u => { const h = hostOf(u), m = h === 'r.jina.ai' && u.match(/^https:\/\/r\.jina\.ai\/(https?:\/\/[^/]+)/); return m ? 'r.jina.ai>' + hostOf(m[1]) : h; };
+const downKeyOf = u => { const h = hostOf(u), m = h === 'r.jina.ai' && u.match(/^https:\/\/r\.jina\.ai\/(https?:\/\/[^/]+)/); return m ? 'r.jina.ai>' + hostOf(m[1]) : h === 'api.semanticscholar.org' && /\/recommendations\//.test(u) ? h + '>rec' : h; };
 function markDown(host, mins) {
   if (!host || host === location.host) return;
   down[host] = Date.now() + mins * 6e4;
@@ -616,12 +616,26 @@ RR.s2 = p => once('s2' + p.id, async () => {
   if (out || !busy) RR.cache.set(key, out); else RR.readState.set(p.id, 'busy');
   return out;
 });
-RR.ensureArxiv = async p => { if (p.arxiv) return p.arxiv; const s = await RR.s2(p); if (s?.arxiv) p.arxiv = s.arxiv; return p.arxiv; };
+/* Backup lookup (Hugging Face paper search): the arXiv id + abstract of a paper with exactly the same title. */
+RR.hfPaper = p => once('hf' + p.id, async () => {
+  const key = 'hfp1:' + p.id, c = RR.cache.get(key, 24 * 7); if (c !== undefined) return c;
+  const want = titleKey(p.title); if (want.length < 15) return null;
+  const list = await RR.json('https://huggingface.co/api/papers/search?limit=5&q=' + encodeURIComponent(p.title.slice(0, 200)), {}, 12000);
+  const m = (Array.isArray(list) ? list : []).map(x => x?.paper).find(x => x && /^\d{4}\.\d{4,5}$/.test(x.id) && titleKey(x.title) === want);
+  const out = m ? { arxiv: m.id, abstract: RR.smooth(RR.tex(m.summary || '')) } : null;
+  RR.cache.set(key, out); return out;
+});
+RR.ensureArxiv = async p => {
+  if (p.arxiv) return p.arxiv;
+  const s = await RR.s2(p).catch(() => null); if (s?.arxiv) return p.arxiv = s.arxiv;
+  const h = await RR.hfPaper(p).catch(() => null); if (h?.arxiv) { RR.readState.delete(p.id); p.arxiv = h.arxiv; }
+  return p.arxiv || '';
+};
 /* Many Crossref records have no abstract: look it up in Semantic Scholar, OpenAlex, then Europe PMC when the paper is opened. */
 RR.findAbstract = async p => {
   if (p.abstract) return p.abstract;
   const key = 'abs1:' + p.id; let a = RR.cache.get(key, 24 * 30) || '';
-  const tries = [async () => (await RR.s2(p))?.abstract];
+  const tries = [async () => (await RR.s2(p))?.abstract, async () => (await RR.hfPaper(p))?.abstract];
   if (p.doi) tries.push(
     async () => rebuildAbstract((await RR.json(`${OA}/works/https://doi.org/${p.doi}?${oaParams({ select: 'id,abstract_inverted_index' })}`, {}, 12000)).abstract_inverted_index),
     async () => stripTags((await RR.json(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI:%22${encodeURIComponent(p.doi)}%22&resultType=core&format=json`, {}, 12000)).resultList?.result?.[0]?.abstractText));

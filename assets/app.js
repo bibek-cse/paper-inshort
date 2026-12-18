@@ -675,7 +675,8 @@ async function enrich(it, dk) {
   dk.loading = false; dk.busy = !dk.fig && !dk.text && RR.readState.get(it.id) === 'busy';
   refresh();
   await aiP;
-  if (S.deck !== dk || !(dk.fig || dk.text)) return;   // an incomplete deck is never saved, so the next visit tries again
+  if (S.deck !== dk) return;
+  if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
   try { RR.cache.set('deck-v6:' + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
@@ -757,7 +758,7 @@ function readState(dk) {
   if (f) return `<p class="readst ok">📖 Read the full paper (${esc(f.via || 'arXiv')}) · ${f.figs.length} figure${f.figs.length === 1 ? '' : 's'}${nT ? ` · ${nT} table${nT === 1 ? '' : 's'}` : ''}${nA ? ` · ${nA} algorithm${nA === 1 ? '' : 's'}` : ''}${f.sec?.contrib?.length ? ' · contributions' : ''}${f.sec?.lit?.length ? ' · lit review' : ''}</p>`;
   if (t) return `<p class="readst mid">📄 Read the open PDF (text only — figure images need arXiv HTML)${t.contrib?.length ? ' · contributions' : ''}${t.lit?.length ? ' · lit review' : ''}</p>`;
   if (dk.loading) return `<p class="readst wait"><span class="spin">📄 Trying the open PDF…</span></p>`;
-  if (dk.busy) return `<p class="readst mid">⏳ The free page reader is busy or blocking arXiv right now, so figures couldn’t load. <button class="mini-btn" data-retry>Try again</button>${RR.settings.jinaKey ? '' : '<br>A free Jina key in ⚙ avoids most of these limits.'}</p>`;
+  if (dk.busy) return `<p class="readst mid">⏳ The free paper services are busy right now, so the full text and figures couldn’t load. <button class="mini-btn" data-retry>Try again</button>${RR.settings.jinaKey ? '' : '<br>A free Jina key in ⚙ avoids most of these limits.'}</p>`;
   return `<p class="readst no">🔒 Full text isn’t openly readable — slides use abstract + metadata. Open the source on campus Wi-Fi for the PDF.</p>`;
 }
 const srcOfText = dk => dk.fig?.html || dk.text?.url || RR.sourceOf(dk.it).url;
@@ -1161,9 +1162,9 @@ function onSearchClick(e) {
 function storageHTML() {
   const k = RR.disk, c = k.counts();
   if (window.PaperInShotNative) return '';
-  const st = k.state === 'on' ? `✓ Saving to <b>“${esc(k.name)}”</b> · ${c.folder} of ${c.all} paper${c.all === 1 ? '' : 's'} there` : k.state === 'ask' ? `Your folder <b>“${esc(k.name)}”</b> needs permission again.` : `${c.all} paper${c.all === 1 ? '' : 's'} saved inside the app.`;
+  const st = k.state === 'on' ? `✓ Saving to <b>“${esc(k.name)}”</b> · ${c.folder} of ${c.all} paper${c.all === 1 ? '' : 's'} there` : k.state === 'ask' ? `✓ ${c.all} paper${c.all === 1 ? '' : 's'} saved inside the app, readable offline. ${c.all - c.folder ? `<b>${c.all - c.folder}</b> not yet on the card (“${esc(k.name)}”).` : `All are also on the card (“${esc(k.name)}”).`}` : `${c.all} paper${c.all === 1 ? '' : 's'} saved inside the app.`;
   return `<div id="storageBox"><h4>💾 Offline papers &amp; SD card</h4><p class="hint">${st}${k.error ? `<br>⚠️ ${esc(k.error)}` : ''}</p>${!k.supported ? '<p class="hint small">This browser can’t write to a folder. Use Chrome 132 or newer on Android to save to the SD card. Papers are still kept inside the app.</p>'
-    : `<div class="row2">${k.state === 'ask' ? '<button class="install-btn" data-disk="reconnect">Allow the folder again</button>' : ''}<button class="${k.state === 'none' ? 'install-btn' : 'ghost'}" data-disk="choose">${k.state === 'none' ? '📁 Choose SD card folder' : 'Change folder'}</button>${k.state !== 'none' ? '<button class="ghost" data-disk="forget">Stop saving there</button>' : ''}</div>`}${c.all ? '<button class="ghost" data-disk="clear">Delete offline papers</button>' : ''}</div>`;
+    : `<div class="row2">${k.state === 'ask' ? '<button class="install-btn" data-disk="reconnect">📁 Copy to SD card</button>' : ''}<button class="${k.state === 'none' ? 'install-btn' : 'ghost'}" data-disk="choose">${k.state === 'none' ? '📁 Choose SD card folder' : 'Change folder'}</button>${k.state !== 'none' ? '<button class="ghost" data-disk="forget">Stop saving there</button>' : ''}</div>`}${k.state === 'ask' ? '<p class="hint small">Android asks for permission each time you copy, never while you read.</p>' : ''}${c.all ? '<button class="ghost" data-disk="clear">Delete offline papers</button>' : ''}</div>`;
 }
 async function onDisk(act) {
   const k = RR.disk;
@@ -1357,8 +1358,8 @@ function wire() {
   RR.disk.onchange();
   RR.disk.ready.then(() => {
     if (installed()) askDisk();
-    // if Android took the permission back, the first tap asks for it again
-    if (RR.disk.state === 'ask') document.addEventListener('click', e => { if (!e.target.closest('[data-disk]')) RR.disk.reconnect().catch(() => {}); }, { once: true, capture: true });
+    // Android Chrome forgets folder access when the app closes. Never ask for it here: papers are kept inside the app,
+    // and the permission is only requested when the user taps "Copy to SD card" in settings.
   });
   window.PaperInShotRefresh = () => {
     if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true);
