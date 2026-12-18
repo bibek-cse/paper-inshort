@@ -43,6 +43,7 @@ L.load = async (oldConcepts) => {
   L.areas = d.areas; const old = new Map((oldConcepts || []).map(x => [x.id, x]));
   L.items = [...d.items.map(lesson), ...Object.values(d.extend).filter(x => old.has(x.id)).map(x => merged(old.get(x.id), x))];
   L.topics = Object.entries(d.topics).flatMap(([a, ts]) => ts.map(t => ({ id: 'wiki-' + t.replace(/[^\p{L}\p{N}]+/gu, '-'), type: 'concept', learn: 'wiki', area: a, domain: 'cs-' + a, title: t.replace(/ \([^)]*\)$/, ''), wiki: t, q: t.replace(/[()]/g, ' '), vids: [], srcs: [], tags: [a], authors: 'Wikipedia' })));
+  L.topics = [...new Map(L.topics.map(x => [x.id, x])).values()];
   [...L.items, ...L.topics].forEach(x => byId.set(x.id, x));
   await L.refresh(true);
 };
@@ -58,27 +59,36 @@ L.refresh = async (force) => {
 };
 L.find = id => byId.get(id);
 
-// A new order every day, the same order during the day. Areas you like come earlier; lessons already opened go to the end.
+// A new random order every time the tab is opened. Areas you like come a little earlier; cards seen lately and lessons already opened go to the end.
+let seed = '', seen = []; try { seen = JSON.parse(localStorage.getItem('rr_cseen') || '[]'); } catch (e) { seen = []; }
+L.shuffle = () => { seed = Date.now() + '-' + Math.random(); };
+L.shuffle();
+L.markSeen = id => { if (!id || seen[seen.length - 1] === id) return; seen = seen.filter(x => x !== id).concat(id).slice(-250); try { localStorage.setItem('rr_cseen', JSON.stringify(seen)); } catch (e) { /* storage full or blocked */ } };
 function seeded(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 L.list = profile => {
-  const day = new Date().toISOString().slice(0, 10), opened = new Set(profile.opened || []), t = profile.terms || {};
+  const opened = new Set(profile.opened || []), late = new Set(seen), t = profile.terms || {};
   const inA = x => !L.area || L.area === 'new' || x.area === L.area;
-  const key = x => seeded(day + x.id) - Math.min(0.35, (t['@cs-' + x.area] || 0) * 0.03) + (opened.has(x.id) ? 2 : 0);
+  const key = x => seeded(seed + x.id) - Math.min(0.35, (t['@cs-' + x.area] || 0) * 0.03) + (late.has(x.id) ? 1.5 : 0) + (opened.has(x.id) ? 2 : 0);
   const order = a => a.filter(inA).map(x => ({ x, k: key(x) })).sort((a, b) => a.k - b.k).map(o => o.x);
-  const news = L.news.filter(inA).map(x => ({ x, k: (opened.has(x.id) ? 1e6 : 0) - Date.parse(x.d || 0) / 864e5 })).sort((a, b) => a.k - b.k).map(o => o.x);
+  const news = L.news.filter(inA).map(x => ({ x, k: seeded(seed + x.id) * 10 + Math.min(60, (Date.now() - Date.parse(x.d || 0)) / 864e5) / 3 + (late.has(x.id) ? 40 : 0) + (opened.has(x.id) ? 80 : 0) })).sort((a, b) => a.k - b.k).map(o => o.x);
   // mix papers, articles and videos instead of showing one source in a block
   const bySrc = new Map(); news.forEach(x => { if (!bySrc.has(x.src)) bySrc.set(x.src, []); bySrc.get(x.src).push(x); });
-  const mixed = []; for (let i = 0; mixed.length < news.length; i++) for (const g of bySrc.values()) if (g[i]) mixed.push(g[i]);
+  const turn = groups => { const r = []; for (let i = 0; groups.some(g => i < g.length); i++) for (const g of groups) if (g[i]) r.push(g[i]); return r; };
+  const spread = turn([...bySrc.values()]), mixed = turn(['paper', 'news', 'video'].map(k => spread.filter(x => x.kind === k)));
   if (L.area === 'new') return mixed;
   const A = order(L.items), W = order(L.topics), out = [];
-  for (let i = 0, a = 0, n = 0, w = 0; a < A.length || n < mixed.length || w < W.length; i++) {
-    if (a < A.length) out.push(A[a++]); if (a < A.length) out.push(A[a++]);
-    if (n < mixed.length) out.push(mixed[n++]);
-    if (w < W.length) out.push(W[w++]);
+  // about half lessons, a quarter new, a quarter extra topics, in no fixed pattern
+  const decks = [[A, 2], [mixed, 1], [W, 1]].map(([d, w]) => ({ d, w, i: 0 }));
+  for (let n = 0, last = null; ; n++) {
+    const left = decks.filter(x => x.i < x.d.length); if (!left.length) break;
+    const pool = left.length > 1 ? left.filter(x => x !== last || x.w > 1) : left;
+    let pick = seeded(seed + '#' + n) * pool.reduce((t, x) => t + x.w, 0), g = pool[pool.length - 1];
+    for (const x of pool) { pick -= x.w; if (pick < 0) { g = x; break; } }
+    out.push(g.d[g.i++]); last = g;
   }
   return out;
 };
-L.chips = () => `<button class="chip ${!L.area ? 'on' : ''}" data-area="">All</button><button class="chip ${L.area === 'new' ? 'on' : ''}" data-area="new">🔥 New now</button>` +
+L.chips = () => `<button class="chip ${!L.area ? 'on' : ''}" data-area="">All</button><button class="chip ${L.area === 'new' ? 'on' : ''}" data-area="new">🔥 New now</button><button class="chip" data-shuffle aria-label="Shuffle concepts">🔀 Shuffle</button>` +
   Object.entries(L.areas).map(([k, a]) => `<button class="chip ${L.area === k ? 'on' : ''}" data-area="${esc(k)}">${esc(a.icon)} ${esc(a.label)}</button>`).join('') +
   `<button class="chip ${L.area === 'papers' ? 'on' : ''}" data-area="papers">📄 From papers</button><button class="chip ${L.area === 'ideas' ? 'on' : ''}" data-area="ideas">💡 Research ideas</button>`;
 

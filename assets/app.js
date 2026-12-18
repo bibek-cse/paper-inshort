@@ -404,7 +404,7 @@ function render() {
   if (S.tab === 'idea') { S.tab = 'concept'; return render(); }
   S.view = list(); S.shown = 0;
   if (!S.view.length) { feed.innerHTML = `<div class="empty">${S.tab === 'saved' ? 'Nothing saved yet — tap ☆ on any paper.' : S.tab === 'concept' && LN.items.length ? 'Nothing here yet. Connect to the internet and tap ⟳.' : 'Loading…'}</div>`; return; }
-  feed.innerHTML = ''; feed.scrollTop = 0; more();
+  feed.innerHTML = ''; feed.scrollTop = 0; more(); if (S.tab === 'concept' && !grid) LN.markSeen(S.view[0]?.id);
 }
 function more() {   // chunked rendering keeps the DOM small and scrolling smooth
   const feed = $('#feed'), next = S.view.slice(S.shown, S.shown + CHUNK); if (!next.length) return;
@@ -1269,7 +1269,7 @@ function onSettingsClick(e) {
 }
 
 // ---------------------------------------------------------------- wiring
-function setTab(t) { if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); renderChips(); render(); if (t === 'concept') freshConcepts(); }
+function setTab(t) { if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); if (t === 'concept') LN.shuffle(); renderChips(); render(); if (t === 'concept') freshConcepts(); }
 // New papers, articles and videos for the Concepts tab, without moving the slide being read
 async function freshConcepts(force) {
   const n = await LN.refresh(force); if (S.tab !== 'concept') return;
@@ -1290,6 +1290,7 @@ function wire() {
   const tb = $('#tabs'), endCheck = () => tb.classList.toggle('end', tb.scrollLeft + tb.clientWidth >= tb.scrollWidth - 4);
   tb.addEventListener('scroll', endCheck, { passive: true }); endCheck();
   $('#domainChips').addEventListener('click', async e => {
+    if (e.target.closest('[data-shuffle]')) { LN.shuffle(); if (['papers', 'ideas'].includes(LN.area)) { LN.area = null; renderChips(); } return render(); }
     const ar = e.target.closest('[data-area]'); if (ar) { const x = e.currentTarget.scrollLeft; LN.area = ar.dataset.area || null; renderChips(); e.currentTarget.scrollLeft = x; return render(); }
     const b = e.target.closest('[data-dom]'); if (!b) return; S.domain = b.dataset.dom || null; renderChips(); render();
     if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status(navigator.onLine ? (RR.campus.on ? '🎓 campus · connected · paper feed unavailable' : 'internet connected · paper feed unavailable') : 'network unavailable', navigator.onLine ? (RR.campus.on ? 'campus' : 'ok') : 'off'); } if (!S.deck) render(); }
@@ -1331,7 +1332,7 @@ function wire() {
     pullBusy = true; pullLast = Date.now();
     pullIndicator.classList.add('busy');
     pullShow(100, 'Fetching latest papers…');
-    try { RR.resetDown(); if (S.tab === 'concept') await freshConcepts(true); await sync(true, false); }
+    try { RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); await freshConcepts(true); } await sync(true, false); }
     catch (e) { toast('Could not refresh papers. Please try again.'); }
     finally { pullBusy = false; pullIndicator.classList.remove('busy'); pullShow(0, 'Pull to refresh'); }
   }, {passive:true});
@@ -1361,7 +1362,7 @@ function wire() {
     const dx = e.changedTouches[0].clientX - lx, dy = e.changedTouches[0].clientY - ly; lx = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1); else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 2) zb.classList.add('hidden'); }, { passive: true });
   window.addEventListener('popstate', () => { const m = location.hash.match(/^#\/r\/(.+)/); if (m) { if (!S.deck || S.deck.it.id !== decodeURIComponent(m[1])) openById(decodeURIComponent(m[1])); } else if (S.deck) closeDeck(false); });
-  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); if (S.tab === 'concept') freshConcepts(true); sync(true); });
+  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); freshConcepts(true); } sync(true); });
   $('#btnSearch').addEventListener('click', () => openSearch());
   $('#btnSettings').addEventListener('click', () => { renderSettings(); $('#settingsSheet').classList.remove('hidden'); });
   $('#searchSheet').addEventListener('click', onSearchClick);
@@ -1399,6 +1400,16 @@ function wire() {
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', fit); fit();
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 15 * 6e4);
+  // Concepts: remember which cards were read, and bring a fresh random set when the app is opened again.
+  // Coming back from a video or source you tapped keeps your place.
+  let seenTimer, leftAt = 0, viaLink = false;
+  $('#feed').addEventListener('scroll', () => { if (S.tab !== 'concept') return; clearTimeout(seenTimer); seenTimer = setTimeout(() => { const f = $('#feed'); if (S.tab === 'concept' && !f.classList.contains('nosnap')) LN.markSeen(S.view[Math.round(f.scrollTop / (f.clientHeight || 1))]?.id); }, 250); }, { passive: true });
+  document.addEventListener('click', e => { if (e.target.closest('a[target="_blank"]')) viaLink = true; }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+    const back = leftAt && !viaLink && Date.now() - leftAt > 6e4; viaLink = false;
+    if (back && S.tab === 'concept' && !S.deck) { LN.shuffle(); render(); freshConcepts(); }
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.lastSync && Date.now() - S.lastSync > 10 * 6e4) sync(true, true); });
 }
 
