@@ -24,6 +24,7 @@ const okVid = v => v && /^[\w-]{11}$/.test(v.id) && !L.dead.has(v.id);
 const link = (u, html, cls) => { const s = RR.safeUrl(u || ''); return s ? `<a class="${cls || ''}" href="${esc(s)}" target="_blank" rel="noopener noreferrer">${html}</a>` : ''; };
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); if (s.length <= n) return s; const c = s.slice(0, n), p = c.lastIndexOf('. '); return p > n * 0.5 ? c.slice(0, p + 1) : c.replace(/\s+\S*$/, '') + '…'; };
+const math = t => /[\\$]/.test(t || '') ? RR.tex(t, true).replace(/\$/g, '').replace(/\\([a-zA-Z]+|.)/g, '').replace(/\s{2,}/g, ' ') : t || '';   // LaTeX in abstracts → plain symbols
 const short = t => String(t).split(/ [—:(]|: /)[0].trim();
 
 // ---------------------------------------------------------------- data
@@ -51,7 +52,7 @@ L.refresh = async (force) => {
   let d; try { d = await RR.json('data/live.json', { cache: 'no-cache' }, 9000); } catch (e) { return 0; }
   L.loadedAt = Date.now(); L.updatedAt = d.updatedAt; L.dead = new Set(d.dead || []); L.extraVids = d.vids || {};
   const before = new Set(L.news.map(x => x.id));
-  L.news = (d.items || []).filter(x => x.id && x.t && RR.safeUrl(x.u || '')).map(x => ({ id: x.id, type: 'concept', learn: 'new', kind: x.k, area: L.areas[x.a] ? x.a : 'frontier', domain: 'cs-' + x.a, title: x.t, inshort: x.s || '', src: x.src, u: x.u, d: x.d, vid: x.v, rel: x.rel, tags: [x.a], authors: x.src, q: x.t, vids: [], srcs: [] }));
+  L.news = (d.items || []).filter(x => x.id && x.t && RR.safeUrl(x.u || '')).map(x => ({ id: x.id, type: 'concept', learn: 'new', kind: x.k, area: L.areas[x.a] ? x.a : 'frontier', domain: 'cs-' + x.a, title: math(x.t), inshort: math(x.s), src: x.src, u: x.u, d: x.d, vid: x.v, rel: x.rel, tags: [x.a], authors: x.src, q: x.t, vids: [], srcs: [] }));
   L.news.forEach(x => byId.set(x.id, x));
   return before.size ? L.news.filter(x => !before.has(x.id)).length : 0;
 };
