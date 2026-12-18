@@ -57,8 +57,11 @@ A **state-of-the-art table for every domain**: key models, venue, year, core ide
 ### ⏰ Never miss a deadline
 **Live conference deadlines** with CORE ranks and countdowns in your time zone. A reminder banner appears when a deadline is under 14 days away, and one tap adds it to your calendar with **7-day and 1-day alarms**.
 
-### 💡 Ideas & concepts
-- **Concept slides** explain hard topics (EER, Grad-CAM, ViT, diffusion, PAD, JND…) in plain language.
+### 💡 Concepts: all of CSE + AI, one slide each
+- **470+ concepts in 15 areas**, from algorithms, OS, networks and databases to LLMs, vision and quantum. One slide, one concept, in simple words.
+- **Easy → in depth**: tap a card for a comparison, the steps, the details, today's open challenges and the newest papers.
+- **YouTube videos and academic sources** on every card, one tap away.
+- **🔥 New now**: fresh papers, articles and videos, refreshed every 6 hours by a GitHub Action and checked again whenever the app comes online.
 - **Fresh research ideas** generated from today's papers (optional AI).
 
 ### ❤️ Made for you

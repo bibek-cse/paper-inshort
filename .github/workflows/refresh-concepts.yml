@@ -1,7 +1,7 @@
-name: Refresh technical concepts
+name: Refresh concepts
 on:
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,19 +11,23 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Fetch RSS and Atom concepts
+      - name: Fetch new papers, articles and videos
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
         run: python scripts/update_concepts.py
-      - name: Commit catalog updates
+      - name: Save the new list
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/concepts-auto.json
+          git add data/live.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore: refresh automatically discovered concepts"
+            git commit -m "chore: refresh concepts"
+            git pull --rebase origin main
             git push
           fi

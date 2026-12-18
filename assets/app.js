@@ -16,7 +16,7 @@ const fatal = msg => {
 };
 if (!window.RR || !window.RR.DOMAINS) { fatal('A required script (api.js) did not load.'); return; }
 window.addEventListener('error', e => { if (!document.querySelector('#feed .reel')) fatal(e.message || 'Script error'); });
-const RR = window.RR, D = RR.DOMAINS, safe = RR.safeUrl;
+const RR = window.RR, D = RR.DOMAINS, safe = RR.safeUrl, LN = RR.learn;
 const KIND = { paper: 'Paper', idea: 'Research idea', concept: 'Concept, made easy' };
 const STOP = new Set('the and for with from that this into using based towards toward via over under are our their its than then them these those such can not but has have had was were been being what when where which while who will would could should may might also more most less very much many any each other some only same new novel approach method methods paper propose proposed show results model models data dataset learning deep neural network networks task tasks study analysis framework'.split(' '));
 const PKEY = 'rr_profile_v1', CHUNK = 20;
@@ -171,7 +171,7 @@ async function sync(force = false, background = false) {
   S.lastSync = Date.now();
   refreshStatus(all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
-  else if (!S.deck && !['foryou', 'paper'].includes(S.tab)) render();
+  else if (!S.deck && !['foryou', 'paper', 'concept'].includes(S.tab)) render();
   all.forEach(p => S.seen.add(p.id));
   try { localStorage.setItem('rr_seen', JSON.stringify([...S.seen].slice(-4000))); } catch (e) {}
   } finally { syncing = false; }
@@ -183,6 +183,7 @@ function showNewPill() {
   b.textContent = `↑ ${S.pendingNew} new paper${S.pendingNew === 1 ? '' : 's'}`;
 }
 function refreshStatus(ok = true) {
+  if (S.tab === 'concept' && LN.items.length) return conceptStatus();
   const n = allPapers().length;
   if (!navigator.onLine) return status(`offline · ${n} saved papers`, 'off');
   if (!RR.netOk && !RR.fromCache && RR.netFail) return status(n ? `paper sources busy · showing ${n} saved papers · tap ⟳` : 'could not reach paper sources · tap ⟳ to retry', 'off');
@@ -281,7 +282,7 @@ function refreshPaperConcepts() {
     if (cached?.length) updatePaperConcept(p, null, null);
   });
 }
-const findItem = id => S.extra[id] || RR.disk.index[id]?.it || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...(S.paperConcepts || []), ...Object.values(S.profile.saved)].find(x => x.id === id);
+const findItem = id => S.extra[id] || LN.find(id) || RR.disk.index[id]?.it || [...allPapers(), ...S.classics, ...S.ideas, ...S.seedIdeas, ...S.concepts, ...(S.paperConcepts || []), ...Object.values(S.profile.saved)].find(x => x.id === id);
 
 // ---------------------------------------------------------------- feed
 // Rotate discovery order once per page visit, without randomizing saved items.
@@ -329,7 +330,7 @@ function list() {
   switch (S.tab) {
     case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort(discoveryCompare)); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
-    case 'concept': return [...(S.paperConcepts || []), ...S.concepts, ...S.ideas, ...S.seedIdeas].filter(inD);
+    case 'concept': return LN.area === 'papers' ? S.paperConcepts || [] : LN.area === 'ideas' ? [...S.ideas, ...S.seedIdeas] : LN.list(S.profile);
     case 'saved': return [...Object.values(S.profile.saved), ...RR.disk.list().filter(x => !S.profile.saved[x.id])].filter(inD);
     default: {
       // For You is exclusively a paper discovery feed.
@@ -372,6 +373,7 @@ function conceptCard(it) {
   </article></section>`;
 }
 function card(it, why) {
+  if (it.learn) return LN.card(LN.find(it.id) || it, S.profile.liked.includes(it.id), !!S.profile.saved[it.id]);
   if (S.tab === 'concept' && it.type !== 'paper') return conceptCard(it);
   const liked = S.profile.liked.includes(it.id), saved = !!S.profile.saved[it.id], src = it.type === 'paper' ? RR.sourceOf(it) : null;
   return `<section class="reel" data-id="${esc(it.id)}"><article class="card">
@@ -393,20 +395,24 @@ function card(it, why) {
     </div></article></section>`;
 }
 function render() {
-  const feed = $('#feed'); feed.classList.toggle('nosnap', ['deadline', 'sota', 'venue', 'concept'].includes(S.tab));
-  feed.classList.toggle('concept-grid', S.tab === 'concept');
+  const feed = $('#feed'); const grid = S.tab === 'concept' && ['papers', 'ideas'].includes(LN.area);
+  feed.classList.toggle('nosnap', ['deadline', 'sota', 'venue'].includes(S.tab) || grid);
+  feed.classList.toggle('concept-grid', grid);
   if (S.tab === 'deadline') return renderDeadlines();
   if (S.tab === 'sota') return renderSota();
   if (S.tab === 'venue') return renderVenueTab();
   if (S.tab === 'idea') { S.tab = 'concept'; return render(); }
   S.view = list(); S.shown = 0;
-  if (!S.view.length) { feed.innerHTML = `<div class="empty">${S.tab === 'saved' ? 'Nothing saved yet — tap ☆ on any paper.' : 'Loading…'}</div>`; return; }
+  if (!S.view.length) { feed.innerHTML = `<div class="empty">${S.tab === 'saved' ? 'Nothing saved yet — tap ☆ on any paper.' : S.tab === 'concept' && LN.items.length ? 'Nothing here yet. Connect to the internet and tap ⟳.' : 'Loading…'}</div>`; return; }
   feed.innerHTML = ''; feed.scrollTop = 0; more();
 }
 function more() {   // chunked rendering keeps the DOM small and scrolling smooth
   const feed = $('#feed'), next = S.view.slice(S.shown, S.shown + CHUNK); if (!next.length) return;
   feed.insertAdjacentHTML('beforeend', next.map(o => o.x ? card(o.x, o.why) : card(o)).join(''));
   S.shown += next.length; observe();
+  const its = next.map(o => o.x || o).filter(x => x.learn);
+  if (its.length) LN.fit(feed);
+  if (its.length) LN.hydrate(its).then(d => LN.repaint(feed, d)).catch(() => {});
 }
 
 let io;
@@ -502,6 +508,7 @@ async function deadlineBanner() {
 
 // ---------------------------------------------------------------- deck
 function openDeck(it, push = true) {
+  if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
   const cached = it.type === 'paper' ? RR.cache.get('deck-v7:' + it.id, 24 * 14) : null;
@@ -512,8 +519,8 @@ function openDeck(it, push = true) {
   dk.loading = it.type === 'paper' && !cached; dk.hi = 0; RR.setFocus(it.id);
   S.deck = dk;
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
-  const d = D[it.domain] || D.cv;
-  $('#deckDomain').textContent = `${KIND[it.type] || ''} · ${d.label}`;
+  const d = it.learn ? { label: LN.label(it), grad: LN.grad(it) } : D[it.domain] || D.cv;
+  $('#deckDomain').textContent = it.learn ? d.label : `${KIND[it.type] || ''} · ${d.label}`;
   $('#deckDomain').style.background = `linear-gradient(90deg,${d.grad[0]},${d.grad[1]})`;
   $('#deck').classList.remove('hidden');
   if (push) history.pushState({}, '', '#/r/' + encodeURIComponent(it.id));
@@ -525,7 +532,14 @@ function openDeck(it, push = true) {
   else if (cached && !RR.disk.index[it.id]) RR.disk.save({ ...cached, it }).catch(() => {});
   else if (cached) RR.disk.get(it.id).then(r => r && useFiles(r, dk)).catch(() => {});
   if (it.type === 'concept' && it.sourcePaperId) enrichConceptFigures(it, dk);
-  if (it.type === 'concept') enrichConceptImage(it, dk);
+  if (it.learn) LN.enrich(it, dk, what => {
+    if (S.deck !== dk) return;
+    (dk.learnPapers || []).forEach(x => { if (!S.extra[x.id]) S.extra[x.id] = x; });
+    const cur = dk.slides[dk.i], key = x => x && (x.learn || '') + x.title;
+    if (what === 'wiki') { dk.sum = { ...dk.sum, slides: it.slides }; build(); const at = dk.slides.findIndex(x => key(x) === key(cur)); if (at >= 0) dk.i = at; show(); }
+    else if (cur?.learn === what) show();
+  }).catch(() => {});
+  else if (it.type === 'concept') enrichConceptImage(it, dk);
 }
 async function enrichConceptImage(it, dk) {
   const query = String(it.title || '').replace(/[—:].*$/, '').trim();
@@ -685,7 +699,7 @@ async function enrich(it, dk) {
 }
 function build() {
   const dk = S.deck, { it, sum } = dk, isPaper = it.type === 'paper';
-  const cover = { cover: true, title: it.title, text: sum.inshort || it.inshort };
+  const cover = { cover: true, title: it.title, text: sum.inshort || it.inshort || (it.learn && RR.cache.get('wk2:' + it.wiki, 24 * 30)?.easy) || '' };
   let body;
   if (isPaper) {
     const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
@@ -694,7 +708,7 @@ function build() {
       if (q >= 0) { if (dk.quiz) dk.story.slides[q] = dk.quiz; else dk.quiz = dk.story.slides[q]; } }
     body = dk.story.slides;
   } else {
-    body = [...(sum.slides || []), ...foundationalConceptSlides(it)].map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
+    body = [...(sum.slides || []), ...(it.learn ? [] : foundationalConceptSlides(it))].map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
     if (isPaper && !body.some(s => s.arch)) body.unshift({ arch: true, icon: '🏗️', title: 'Architecture', points: [] });
     if (isPaper) { const i = body.findIndex(s => s.arch); body.splice(0, 0, ...body.splice(i, 1)); }
   }
@@ -776,6 +790,7 @@ function slideHTML(s, i, n) {
       ${dk.sum.by ? `<p class="hint small">Summary: ${esc(dk.sum.by)}</p>` : ''}</div>`;
   }
   const head = `${num}<h3><span class="ico">${esc(s.icon || '•')}</span>${esc(s.title)}</h3>`;
+  if (s.learn) return LN.slideHTML(s, num, it, dk);
   if (s.type === 'concept-image') {
     const im = s.image;
     return `<div class="slide">${head}<figure class="concept-source-image"><img src="${esc(im.src)}" alt="${esc(im.title)}" loading="lazy" referrerpolicy="no-referrer"><figcaption>Wikimedia Commons search result · ${esc(im.title)} · ${esc(im.license || 'Check license')}</figcaption></figure>${A(im.page, 'View image, source and license ↗', 'mini-btn')}<p class="hint small">Related visual reference; not verified as the original paper architecture.</p></div>`;
@@ -1101,6 +1116,7 @@ function onFeedClick(e) {
   const vb = e.target.closest('[data-venue]'); if (vb) { e.stopPropagation(); return showVenue(vb.dataset.venue); }
   const reel = e.target.closest('.reel'); if (!reel || e.target.closest('a')) return;
   const it = findItem(reel.dataset.id); if (!it) return;
+  const rel = e.target.closest('[data-rel]'); if (rel) { const x = findItem(rel.dataset.rel); if (x) openDeck(x); return; }
   const b = e.target.closest('[data-act]');
   if (!b) { if (e.target.closest('[data-open],.hero')) openDeck(it); return; }
   const P = S.profile, a = b.dataset.act;
@@ -1253,8 +1269,20 @@ function onSettingsClick(e) {
 }
 
 // ---------------------------------------------------------------- wiring
-function setTab(t) { if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); render(); }
+function setTab(t) { if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); renderChips(); render(); if (t === 'concept') freshConcepts(); }
+// New papers, articles and videos for the Concepts tab, without moving the slide being read
+async function freshConcepts(force) {
+  const n = await LN.refresh(force); if (S.tab !== 'concept') return;
+  if (S.deck || $('#feed').scrollTop > 80) { if (n) toast(`${n} new in Concepts · tap 🔥 New now`); } else if (n) render();
+  conceptStatus();
+}
+function conceptStatus() {
+  if (S.tab !== 'concept' || !LN.items.length) return;
+  const t = Date.parse(LN.updatedAt || '');
+  status(`${LN.items.length + LN.topics.length} concepts · ${LN.news.length} new${isNaN(t) ? '' : ' · ' + ago(t)}`, navigator.onLine ? 'ok' : 'off');
+}
 function renderChips() {
+  if (S.tab === 'concept') { $('#domainChips').innerHTML = LN.chips(); return; }
   $('#domainChips').innerHTML = `<button class="chip ${!S.domain ? 'on' : ''}" data-dom="">All</button>` + Object.entries(D).map(([k, d]) => `<button class="chip ${S.domain === k ? 'on' : ''}" data-dom="${k}">${esc(d.label)}</button>`).join('');
 }
 function wire() {
@@ -1262,6 +1290,7 @@ function wire() {
   const tb = $('#tabs'), endCheck = () => tb.classList.toggle('end', tb.scrollLeft + tb.clientWidth >= tb.scrollWidth - 4);
   tb.addEventListener('scroll', endCheck, { passive: true }); endCheck();
   $('#domainChips').addEventListener('click', async e => {
+    const ar = e.target.closest('[data-area]'); if (ar) { const x = e.currentTarget.scrollLeft; LN.area = ar.dataset.area || null; renderChips(); e.currentTarget.scrollLeft = x; return render(); }
     const b = e.target.closest('[data-dom]'); if (!b) return; S.domain = b.dataset.dom || null; renderChips(); render();
     if (S.domain && !S.byDomain[S.domain]) { status('fetching ' + D[S.domain].label + '…', 'busy'); try { await loadDomain(S.domain); refreshStatus(); } catch (er) { status(navigator.onLine ? (RR.campus.on ? '🎓 campus · connected · paper feed unavailable' : 'internet connected · paper feed unavailable') : 'network unavailable', navigator.onLine ? (RR.campus.on ? 'campus' : 'ok') : 'off'); } if (!S.deck) render(); }
   });
@@ -1302,7 +1331,7 @@ function wire() {
     pullBusy = true; pullLast = Date.now();
     pullIndicator.classList.add('busy');
     pullShow(100, 'Fetching latest papers…');
-    try { RR.resetDown(); await sync(true, false); }
+    try { RR.resetDown(); if (S.tab === 'concept') await freshConcepts(true); await sync(true, false); }
     catch (e) { toast('Could not refresh papers. Please try again.'); }
     finally { pullBusy = false; pullIndicator.classList.remove('busy'); pullShow(0, 'Pull to refresh'); }
   }, {passive:true});
@@ -1332,7 +1361,7 @@ function wire() {
     const dx = e.changedTouches[0].clientX - lx, dy = e.changedTouches[0].clientY - ly; lx = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1); else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 2) zb.classList.add('hidden'); }, { passive: true });
   window.addEventListener('popstate', () => { const m = location.hash.match(/^#\/r\/(.+)/); if (m) { if (!S.deck || S.deck.it.id !== decodeURIComponent(m[1])) openById(decodeURIComponent(m[1])); } else if (S.deck) closeDeck(false); });
-  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); sync(true); });
+  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); if (S.tab === 'concept') freshConcepts(true); sync(true); });
   $('#btnSearch').addEventListener('click', () => openSearch());
   $('#btnSettings').addEventListener('click', () => { renderSettings(); $('#settingsSheet').classList.remove('hidden'); });
   $('#searchSheet').addEventListener('click', onSearchClick);
@@ -1364,7 +1393,8 @@ function wire() {
   window.PaperInShotRefresh = () => {
     if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true);
   };
-  window.addEventListener('online', () => window.PaperInShotRefresh());
+  let fitTimer; window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => LN.refit($('#feed')), 200); });
+  window.addEventListener('online', () => { window.PaperInShotRefresh(); freshConcepts(true); });
   window.addEventListener('offline', () => status('network unavailable · showing saved papers', 'off'));
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', fit); fit();
@@ -1383,12 +1413,13 @@ function guard() {
 async function init() {
   guard(); applyTheme(); renderChips(); wire();
   $('#feed').innerHTML = '<div class="loader"><div class="shimmer big"></div>Fetching today’s top-venue papers…</div>';
-  const [seed, concepts, extras, autoConcepts] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json', 'data/concepts-auto.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
+  const [seed, concepts, extras] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
   S.classics = seed.items.filter(x => x.type === 'paper'); S.seedIdeas = seed.items.filter(x => x.type === 'idea');
-  S.concepts = [...(concepts.items || []), ...(autoConcepts.items || [])]; S.extras = extras.items || [];
+  S.concepts = concepts.items || [];
+  await LN.load(S.concepts).catch(e => console.warn('Concepts failed to load', e)); S.extras = extras.items || [];
   if (RR.hasLLM()) S.ideas = RR.cache.get('ideas:' + new Date().toISOString().slice(0, 10), 24) || [];
   const m = location.hash.match(/^#\/r\/(.+)/);
-  const tabHash = location.hash.match(/^#(deadline|sota|venue)$/); if (tabHash) setTab(tabHash[1]);
+  const tabHash = location.hash.match(/^#(deadline|sota|venue|concept)$/); if (tabHash) setTab(tabHash[1]);
   // Paint bundled and cached papers before initiating network requests.
   for (const d of FEED_DOMAINS) {
     const cached = RR.cachedDomainPapers(d);
