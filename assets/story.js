@@ -119,7 +119,11 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   const why = find(/\b(however|challeng|limitation|existing|remain|lack|suffer|vulnerab|fail|struggl|threat|problem)/i);
   const nov = find(/\b(we propose|we introduce|we present|we develop|this paper|in this work|novel)/i);
   const res = ss.filter(s => /(outperform|achiev|state-of-the-art|%|improv|surpass|demonstrat|experiment)/i.test(s)).slice(0, 3);
-  const archSteps = ai?.pipeline || ss.filter(s => /\b(module|encoder|decoder|branch|backbone|attention|fusion|network|stage|loss|graph|head)\b/i.test(s)).slice(0, 3);
+  const pipeline=Array.isArray(ai?.pipeline)?ai.pipeline.filter(x=>typeof x==='string'&&x.trim()):[];
+  const archSteps = pipeline.length ? pipeline : ss.filter(s =>
+    /\b(?:module|encoder|decoder|branch|backbone|attention|fusion|network|stage|loss|graph|head|detector|classifier|extracts?|predicts?|propose|introduce|first|second|finally|then|architecture|step|phase)\b/i.test(s) &&
+    !/^(?:existing|prior|previous|most|recent|conventional|traditional|experimental results|experiments|results)\b/i.test(s)
+  ).slice(0,7);
   const out = [], f = fig || null, T = f?.sec || txt || null, fx = f || txt || null;
 
   // 0) The abstract, colour-coded by role (problem · idea · method · result)
@@ -155,7 +159,7 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   if (f?.arch) out.push({ type: 'figfull', fig: f.arch, kicker: kind === 'dataset' ? 'How the data was built' : kind === 'attack' ? 'The attack pipeline' : 'Architecture · full view', note: f.ctxOf?.[f.arch.n] || '' });
   if (p.type === 'paper') out.push({ arch: true, icon: kind === 'dataset' ? '🧱' : kind === 'survey' ? '🗺️' : kind === 'attack' ? '🎯' : '🏗️',
     title: { method: `How ${name} works`, dataset: 'How the data was built', survey: 'The big picture', attack: 'How the attack works', study: 'The experimental setup' }[kind],
-    flow: archSteps.length > 1 ? archSteps.map(s => clip(s, 120)) : [], points: archSteps.length === 1 ? archSteps : [] });
+    methodLines: archSteps, methodAI: pipeline.length>0, flow: archSteps, points: [] });
 
   // 3b) Every other figure of the paper gets its own slide, with the sentence where the authors cite it
   const kick = g => /heat ?map|grad-?cam|attention map|visuali[sz]|qualitative/i.test(g.caption) ? 'Visualization' : /ablation/i.test(g.caption) ? 'Ablation' : /compar|versus|vs\.?\s/i.test(g.caption) ? 'Comparison'

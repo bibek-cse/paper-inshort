@@ -424,7 +424,7 @@ function observe() {
     if (e.target.classList.contains('reel') && e.target === $('#feed').lastElementChild) more();
     if (RR.settings.hero !== 'figure') return;
     const it = findItem(e.target.dataset.id); if (!it || it.type !== 'paper') return;
-    const mark = () => { const n = e.target.querySelector('.ph-fig'); if (n) n.textContent = 'no open figure · tap Slides for details'; };
+    const mark = () => { const n = e.target.querySelector('.ph-fig'); if (n) n.textContent = 'Method overview in Slides'; };
     RR.figures(it).then(f => f?.arch ? setHeroFig(e.target, it, f) : mark()).catch(mark);
   }), { root: $('#feed'), rootMargin: '0px 0px 100% 0px' });
   document.querySelectorAll('.reel:not([data-o])').forEach(r => { r.dataset.o = 1; io.observe(r); });
@@ -457,7 +457,7 @@ async function renderSota() {
   const feed = $('#feed');
   if (!S.sota) { feed.innerHTML = '<div class="loader">Loading SOTA tables…</div>'; S.sota = await RR.json('data/sota.json').catch(() => ({ domains: [] })); if (S.tab !== 'sota') return; }
   const doms = S.sota.domains.filter(d => !S.domain || d.domain === S.domain);
-  feed.innerHTML = `<div class="sota">${doms.map(d => {
+  feed.innerHTML = `<div class="sota"><h2 class="sectionTitle">Benchmarks</h2>${doms.map(d => {
     const dd = D[d.domain] || D.cv, rising = RR.rising(S.byDomain[d.domain] || []);
     return `<section class="sota-sec"><h3 style="--g1:${dd.grad[0]};--g2:${dd.grad[1]}"><span>${dd.glyph}</span>${esc(dd.label)}</h3>
       <p class="hint">Benchmarks: ${d.benchmarks.map(esc).join(' · ')}</p>
@@ -477,7 +477,7 @@ async function renderDeadlines() {
   const now = Date.now();
   const extra = S.extras.map(c => ({ name: c.name, what: c.what, t: c.deadline ? new Date(c.deadline) : null, place: c.location, url: safe(c.url), rank: { core: c.tier === 'Soc' ? 'Society' : 'Journal' } }));
   const rows = [...S.ddl, ...extra].sort((a, b) => (!a.t) - (!b.t) || (a.t < now) - (b.t < now) || (a.t < now ? b.t - a.t : a.t - b.t));
-  feed.innerHTML = `<div class="dl-list"><p class="hint">Live from ${A('https://github.com/ccfddl/ccf-deadlines', 'ccf-deadlines')} (CORE ranks) + biometrics/forensics society venues · shown in your time zone.</p>` +
+  feed.innerHTML = `<div class="dl-list"><h2 class="sectionTitle">Deadlines</h2><p class="hint">Live from ${A('https://github.com/ccfddl/ccf-deadlines', 'ccf-deadlines')} (CORE ranks) + biometrics/forensics society venues · shown in your time zone.</p>` +
     rows.map((c, i) => {
       const days = c.t ? Math.ceil((c.t - now) / 864e5) : null, past = days !== null && days < 0, core = c.rank?.core && c.rank.core !== 'N' ? c.rank.core : '';
       return `<div class="dl ${past ? 'past' : days !== null && days <= 14 ? 'soon' : ''}">
@@ -760,7 +760,7 @@ function build() {
 function closeDeck(pop = true) { $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
 function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; S.deck.hi = Math.max(S.deck.hi || 0, j); show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
-const flow = a => a?.length ? `<div class="flow flow-horizontal">${a.map((f, k) => (k ? '<div class="arrow" aria-hidden="true">→</div>' : '') + `<div class="flow-stage">${rich(f)}</div>`).join('')}</div>` : '';
+const flow = a => MethodView.render(a);
 
 function figHTML(fig, label) {
   const dk = S.deck, it = dk.it, srcs = (fig.srcs || [fig.src]).map(u => dk.crops[u] || u);
@@ -870,15 +870,19 @@ function archSlide(s, num) {
   const dk = S.deck, it = dk.it, f = dk.fig, fig = f && (dk.figSel || f.arch);
   let box = '';
   if (it.type === 'paper') {
-    if (f === undefined) box = `<div class="figbox loading"><div class="shimmer"></div><p class="hint small">Finding and cropping the original architecture figure…</p></div>`;
-    else if (!f) box = `<div class="figbox none"><p class="hint">No open full-text version found (arXiv / ar5iv), so the figure can't be shown here.</p>${A(it.pdf || RR.readUrl(it), it.pdf ? 'See the figure in the PDF ↗' : 'See it on ' + esc(RR.sourceOf(it).label) + ' ↗', 'mini-btn')}</div>`;
-    else {
+    if (fig) {
       box = `${figHTML(fig, 'Figure')}
         ${f.figs.length > 1 ? `<div class="thumbs">${f.figs.map(g => `<button data-fig="${g.n}" class="${g.n === fig.n ? 'on' : ''}">Fig ${g.n}</button>`).join('')}</div>` : ''}
         <button class="explain-btn" data-explain>${dk.explain ? 'Hide explanation' : '🔍 Explain this architecture'}</button>${dk.explain ? explainHTML(fig) : ''}`;
     }
   }
-  return `<div class="slide arch">${num}<h3><span class="ico">${esc(s.icon || '🏗️')}</span>${esc(s.title)}</h3>${box}${s.text ? `<p>${rich(s.text)}</p>` : ''}${ul(s.points)}${flow(s.flow)}</div>`;
+  const paper=it.type==='paper';
+  const diagram=paper?MethodView.paper(s,it):flow(s.flow);
+  const source=paper?A(it.pdf || RR.readUrl(it),it.pdf?'Open PDF':'View paper','methodSource'):'';
+  const tools=paper?'<div class="methodTools"><button data-proof>Check evidence</button>'+source+'</div>':'';
+  const summary=fig?'<details class="methodExtra"><summary>View method outline</summary>'+diagram+'</details>':diagram;
+  return '<div class="slide arch">'+num+'<div class="methodKicker">'+(fig?'Original figure':paper?'Method overview':'Workflow')+'</div><h3>'+esc(s.title)+'</h3>'+box+summary+
+    (s.text?'<p>'+rich(s.text)+'</p>':'')+ul(s.points)+tools+'</div>';
 }
 function explainHTML(fig) {
   const dk = S.deck, it = dk.it, e = dk.explain, f = dk.fig, ref = `<p class="hint small">Source: ${A(f.html, esc(cite(it)) + ' — full text')}</p>`;
@@ -932,11 +936,25 @@ function show() {
   const { slides, i } = dk, st = $('#deckStage'), prev = st.querySelector('.slide')?.scrollTop || 0, same = st.dataset.i == i;
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
-  st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => im.remove(), { once: true }));
+  st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => {
+    const wrap=im.closest('.figimgs,.ffwrap');im.remove();
+    if(!wrap||!wrap.isConnected||wrap.querySelector('img'))return;
+    const arch=dk.slides.find(s=>s.arch);
+    if(arch && (sl.classList.contains('arch')||slides[i]?.fig?.n===dk.fig?.arch?.n)){
+      const box=wrap.closest('.figbox')||wrap;
+      sl.querySelector('.methodExtra')?.remove();
+      sl.querySelector('.ff-hint')?.remove();
+      const label=sl.querySelector('.methodKicker,.ff-kicker');
+      if(label)label.textContent='Method overview';
+      box.outerHTML=MethodView.paper(arch,dk.it);
+    }else wrap.remove();
+  }, { once: true }));
   paintProgress();
 }
 function onStageClick(e) {
   const dk = S.deck; if (!dk) return;
+  if(e.target.closest('[data-proof]'))return PaperEvidence.open(dk);
+  if(e.target.closest('.methodMap,.methodExtra,.methodNote'))return;
   const vb = e.target.closest('[data-venue]'); if (vb) return showVenue(vb.dataset.venue);
   const z = e.target.closest('[data-zoom]');
   if (z) return openLightbox(+(z.dataset.n || z.dataset.zoom) || 0, z.src);
@@ -1007,7 +1025,7 @@ async function showVenue(q, target) {
 }
 function renderVenueTab() {
   const feed = $('#feed');
-  feed.innerHTML = `<div class="vtab"><h3 class="v-title">🏛️ Conference & journal explorer</h3>
+  feed.innerHTML = `<div class="vtab"><h3 class="v-title">Venues</h3>
     <form id="venueForm"><input id="venueInput" maxlength="120" placeholder="Type a venue: ICPR, CVPR, TIFS, TBIOM…" autocomplete="off"><button>Check</button></form>
     <div class="chips wrap">${RR.VENUE_SUGGEST.map(x => `<button class="chip" data-vq="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div id="venueResult"><p class="hint">See the CORE / CCF ranking, the next deadline, h-index, papers per year and official links for any conference or journal. Tip: tap any venue badge (e.g. <b>A* · CVPR</b>) on a paper card.</p></div></div>`;
@@ -1274,6 +1292,7 @@ function onSettingsClick(e) {
 // ---------------------------------------------------------------- wiring
 function setTab(t) {
   if(t==='saved')S.domain=null;
+  document.body.dataset.section=t;
   const dest=['foryou','saved','jobs'].includes(t)?t:'discover';
   document.querySelectorAll('#dock button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.go===dest)));
   if(location.hash==='#jobs'&&t!=='jobs')history.replaceState({},'',location.pathname+location.search);

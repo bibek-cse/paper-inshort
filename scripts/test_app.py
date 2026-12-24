@@ -35,6 +35,27 @@ def check(browser,origin):
     page.fill('#proof input[type=search]','computer vision')
     expect(page.locator('#proof article').first).to_contain_text('Page 1')
     page.click('#proof button.ghost')
+    for _ in range(18):
+        if page.locator('.slide.arch').count():
+            break
+        page.click('#deckNext')
+    arch=page.locator('.slide.arch')
+    expect(arch).to_be_visible()
+    expect(arch.locator('.figbox.none')).to_have_count(0)
+    arch.evaluate("""el => {
+        const lines = [
+            'In the first stage, an audio encoder extracts representations from a sequence of overlapping time windows and compares these with the reference samples.',
+            'In the second stage, a language model generates a description of the detected changes.'
+        ];
+        el.innerHTML=MethodView.paper({methodLines:lines},{});
+    }""")
+    expect(arch.locator('.methodMap.linked li')).to_have_count(2)
+    arch.locator('summary').first.click()
+    expect(arch.locator('details[open] p')).to_contain_text('reference samples.')
+    assert arch.evaluate('el => el.scrollWidth <= el.clientWidth')
+    assert page.evaluate("""() => !MethodView.paper({methodLines:[
+        'An encoder processes samples.', 'A detector identifies artifacts.'
+    ]},{}).includes('methodMap linked')""")
     page.click('#deckClose')
     page.evaluate("document.querySelectorAll('.reel [data-act=save]')[0].click()")
     page.evaluate("document.querySelectorAll('.reel [data-act=save]')[1].click()")
