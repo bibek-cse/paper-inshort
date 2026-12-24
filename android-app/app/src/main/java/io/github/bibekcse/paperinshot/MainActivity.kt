@@ -7,6 +7,7 @@ import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
 import android.content.Context
+import android.webkit.ValueCallback
 import android.webkit.WebSettings
 import android.os.Bundle
 import android.os.Environment
@@ -72,6 +73,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if(intent.getBooleanExtra("jobs",false)) web.evaluateJavascript("document.querySelector('[data-tab=jobs]')?.click()",null)
+    }
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val pdfPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val verified = uri?.takeIf { it.scheme == "content" && web.url?.startsWith(site) == true }
+        fileCallback?.onReceiveValue(verified?.let { arrayOf(it) })
+        fileCallback = null
     }
     inner class Bridge {
         @JavascriptInterface fun alertsEnabled(): Boolean =
@@ -144,7 +151,16 @@ class MainActivity : ComponentActivity() {
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
         web.settings.setSupportMultipleWindows(false)
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
+                                           params: WebChromeClient.FileChooserParams): Boolean {
+                if (view.url?.startsWith(site) != true || !params.acceptTypes.contains("application/pdf")) return false
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                pdfPicker.launch(arrayOf("application/pdf"))
+                return true
+            }
+        }
         web.addJavascriptInterface(Bridge(), "PaperInShotNative")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -198,6 +214,8 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { foreground = false; super.onPause() }
     override fun onDestroy() {
         try { connectivity.unregisterNetworkCallback(networkCallback) } catch (_: Exception) { }
+        fileCallback?.onReceiveValue(null)
+        fileCallback = null
         web.destroy()
         executor.shutdown()
         super.onDestroy()
