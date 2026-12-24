@@ -5,10 +5,10 @@
  * via any medium, is prohibited without prior written permission. See LICENSE.
  */
 // PaperInShot service worker: app shell = stale-while-revalidate; never touches third-party API traffic.
-const C = 'rr-v44';
-const V = '?v=20261219a';   // keep in sync with the ?v= tags in index.html
-const SHELL = ['./', 'index.html', 'manifest.json', ...['assets/style.css', 'assets/app.js', 'assets/api.js', 'assets/store.js', 'assets/learn.js', 'assets/story.js', 'assets/venue.js', 'assets/venues.js',
-  'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/conferences.json', 'data/sota.json'];
+const C = 'rr-v45';
+const V = '?v=20261224j';   // keep in sync with the ?v= tags in index.html
+const SHELL = ['./', 'index.html', 'manifest.json', ...['assets/style.css', 'assets/jobs.css', 'assets/jobs.js', 'assets/app.js', 'assets/api.js', 'assets/store.js', 'assets/learn.js', 'assets/story.js', 'assets/venue.js', 'assets/venues.js',
+  'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/jobs.json', 'data/conferences.json', 'data/sota.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'pis-figs').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -23,3 +23,8 @@ self.addEventListener('fetch', e => {
     .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
 });
 self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+self.addEventListener('notificationclick', event => {
+  if (event.notification.data?.tab !== 'jobs') return;
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow(new URL('./#jobs', self.registration.scope).href));
+});

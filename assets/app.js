@@ -171,7 +171,7 @@ async function sync(force = false, background = false) {
   S.lastSync = Date.now();
   refreshStatus(all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
-  else if (!S.deck && !['foryou', 'paper', 'concept'].includes(S.tab)) render();
+  else if (!S.deck && !['foryou', 'paper', 'concept', 'jobs'].includes(S.tab)) render();
   all.forEach(p => S.seen.add(p.id));
   try { localStorage.setItem('rr_seen', JSON.stringify([...S.seen].slice(-4000))); } catch (e) {}
   } finally { syncing = false; }
@@ -396,8 +396,9 @@ function card(it, why) {
 }
 function render() {
   const feed = $('#feed'); const grid = S.tab === 'concept' && ['papers', 'ideas'].includes(LN.area);
-  feed.classList.toggle('nosnap', ['deadline', 'sota', 'venue'].includes(S.tab) || grid);
+  feed.classList.toggle('nosnap', ['jobs', 'deadline', 'sota', 'venue'].includes(S.tab) || grid);
   feed.classList.toggle('concept-grid', grid);
+  if (S.tab === 'jobs') return Jobs.show(feed);
   if (S.tab === 'deadline') return renderDeadlines();
   if (S.tab === 'sota') return renderSota();
   if (S.tab === 'venue') return renderVenueTab();
@@ -1282,6 +1283,8 @@ function conceptStatus() {
   status(`${LN.items.length + LN.topics.length} concepts · ${LN.news.length} new${isNaN(t) ? '' : ' · ' + ago(t)}`, navigator.onLine ? 'ok' : 'off');
 }
 function renderChips() {
+  document.body.classList.toggle('jobs-mode', S.tab === 'jobs');
+  if (S.tab === 'jobs') { $('#domainChips').innerHTML = ''; return; }
   if (S.tab === 'concept') { $('#domainChips').innerHTML = LN.chips(); return; }
   $('#domainChips').innerHTML = `<button class="chip ${!S.domain ? 'on' : ''}" data-dom="">All</button>` + Object.entries(D).map(([k, d]) => `<button class="chip ${S.domain === k ? 'on' : ''}" data-dom="${k}">${esc(d.label)}</button>`).join('');
 }
@@ -1331,8 +1334,8 @@ function wire() {
     if (!refresh) { if (!pullBusy) pullShow(0, 'Pull to refresh'); return; }
     pullBusy = true; pullLast = Date.now();
     pullIndicator.classList.add('busy');
-    pullShow(100, 'Fetching latest papers…');
-    try { RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); await freshConcepts(true); } await sync(true, false); }
+    pullShow(100, S.tab === 'jobs' ? 'Refreshing jobs…' : 'Fetching latest papers…');
+    try { if (S.tab === 'jobs') return await Jobs.refresh(); RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); await freshConcepts(true); } await sync(true, false); }
     catch (e) { toast('Could not refresh papers. Please try again.'); }
     finally { pullBusy = false; pullIndicator.classList.remove('busy'); pullShow(0, 'Pull to refresh'); }
   }, {passive:true});
@@ -1362,7 +1365,7 @@ function wire() {
     const dx = e.changedTouches[0].clientX - lx, dy = e.changedTouches[0].clientY - ly; lx = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1); else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 2) zb.classList.add('hidden'); }, { passive: true });
   window.addEventListener('popstate', () => { const m = location.hash.match(/^#\/r\/(.+)/); if (m) { if (!S.deck || S.deck.it.id !== decodeURIComponent(m[1])) openById(decodeURIComponent(m[1])); } else if (S.deck) closeDeck(false); });
-  $('#btnRefresh').addEventListener('click', () => { S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); freshConcepts(true); } sync(true); });
+  $('#btnRefresh').addEventListener('click', () => { if (S.tab === 'jobs') return Jobs.refresh(); S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); freshConcepts(true); } sync(true); });
   $('#btnSearch').addEventListener('click', () => openSearch());
   $('#btnSettings').addEventListener('click', () => { renderSettings(); $('#settingsSheet').classList.remove('hidden'); });
   $('#searchSheet').addEventListener('click', onSearchClick);
@@ -1398,7 +1401,7 @@ function wire() {
   window.addEventListener('online', () => { window.PaperInShotRefresh(); freshConcepts(true); });
   window.addEventListener('offline', () => status('network unavailable · showing saved papers', 'off'));
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
-  window.addEventListener('resize', fit); fit();
+  window.addEventListener('resize', fit); if ('ResizeObserver' in window) new ResizeObserver(fit).observe($('.top')); fit();
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true); }, 15 * 6e4);
   // Concepts: remember which cards were read, and bring a fresh random set when the app is opened again.
   // Coming back from a video or source you tapped keeps your place.
@@ -1422,7 +1425,7 @@ function guard() {
 }
 
 async function init() {
-  guard(); applyTheme(); renderChips(); wire();
+  guard(); applyTheme(); renderChips(); wire(); Jobs.start();
   $('#feed').innerHTML = '<div class="loader"><div class="shimmer big"></div>Fetching today’s top-venue papers…</div>';
   const [seed, concepts, extras] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
   S.classics = seed.items.filter(x => x.type === 'paper'); S.seedIdeas = seed.items.filter(x => x.type === 'idea');
@@ -1430,7 +1433,7 @@ async function init() {
   await LN.load(S.concepts).catch(e => console.warn('Concepts failed to load', e)); S.extras = extras.items || [];
   if (RR.hasLLM()) S.ideas = RR.cache.get('ideas:' + new Date().toISOString().slice(0, 10), 24) || [];
   const m = location.hash.match(/^#\/r\/(.+)/);
-  const tabHash = location.hash.match(/^#(deadline|sota|venue|concept)$/); if (tabHash) setTab(tabHash[1]);
+  const tabHash = location.hash.match(/^#(jobs|deadline|sota|venue|concept)$/); if (tabHash) setTab(tabHash[1]);
   // Paint bundled and cached papers before initiating network requests.
   for (const d of FEED_DOMAINS) {
     const cached = RR.cachedDomainPapers(d);

@@ -1,0 +1,42 @@
+.jobs-mode :is(.topsearch,#domainChips,#deadlineBanner){display:none}
+#jobCount{font-size:11px;background:var(--accent);border-radius:12px;color:#12131a;padding:2px 5px}
+#jobsBoard{max-width:1120px;margin:auto;padding:15px clamp(12px,3vw,26px) 80px;line-height:1.45;color:var(--ink);font-size:14px;overflow-wrap:anywhere}
+#jobsBoard :is(button,input,select){font:inherit;color:var(--ink);border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:8px 11px;min-width:0}
+#jobsBoard button{font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
+#jobsBoard [aria-pressed=true],#jobsBoard #japply{background:var(--ink);color:var(--bg)}
+#jobsBoard :is(.jhead,.jline,.jorg,footer,.jsearch,.jfilters,.jtags){display:flex;gap:8px;align-items:center;justify-content:space-between}
+#jobsBoard h2{font-size:24px;letter-spacing:-.8px;margin:0}
+#jobsBoard :is(.jhealth,small,details,.jsite span){font-size:12px;color:var(--mute)}
+#jobsBoard .jhealth{margin:4px 0 14px}
+#jobsBoard .jhealth button{color:var(--ok);background:transparent;border:none;padding:0}
+#jobsBoard .jsearch input{flex:1}
+#jobsBoard .jsearch select{max-width:39%}
+#jobsBoard .jfilters{overflow:auto;padding:12px 0 6px;justify-content:start}
+#jobsBoard .jline{font-size:12px;margin:6px 0 12px}
+#jobsBoard .jline b{margin-right:auto}
+#jobsBoard .jline :is(button,select){font-size:12px;background:transparent;color:var(--soft);padding:6px}
+#jobsBoard .jrows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,312px),1fr));gap:12px}
+#jobsBoard :is(article,.jsite,#jsettings){padding:16px;border:1px solid var(--line);border-radius:17px;background:var(--panel)}
+#jobsBoard :is(article,.jsite){display:flex;flex-direction:column;gap:10px;min-width:0}
+#jobsBoard .jorg{color:var(--soft);font-size:12px;justify-content:flex-start;font-weight:650}
+#jobsBoard .jorg button{margin-left:auto;padding:5px 9px}
+#jobsBoard .jorg i{flex:none;background:var(--ok);width:7px;height:7px;border-radius:50%}
+#jobsBoard h3{font-size:18px;line-height:1.32;letter-spacing:-.3px;margin:0}
+#jobsBoard .jtags{justify-content:flex-start;flex-wrap:wrap;gap:5px}
+#jobsBoard .jtags span{font-size:11px;color:var(--soft);background:var(--panel2);padding:4px 8px;border-radius:7px}
+#jobsBoard summary{cursor:pointer}
+#jobsBoard footer{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--soft)}
+#jobsBoard a{color:var(--ok);font-weight:650;text-decoration:none}
+#jobsBoard footer a{white-space:nowrap;font-size:14px;padding:6px 0}
+#jobsBoard #jsettings{margin-bottom:10px}
+#jobsBoard #jsettings label{display:block;margin-bottom:12px}
+#jobsBoard #jsettings input:not([type=checkbox]),#jobsBoard #jsettings select{display:block;width:100%;margin-top:5px}
+#jobsBoard #jsettings p{color:var(--mute);font-size:13px}
+#jobsBoard .jwarn{color:var(--accent)}
+#jobsBoard #jmore{margin-top:18px;width:100%}
+.jobs-mode :is(#status,.banner,.newpill){display:none!important}
+.jobs-mode .tabs{margin-top:14px}
+#jobsBoard .jfilters button{flex:none}
+#jobsBoard .jfilters{scrollbar-width:thin}
+#jobsBoard .jquick{margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px}
+#jobsBoard .jquick a{padding:7px;background:var(--panel);border:1px solid var(--line);border-radius:10px}

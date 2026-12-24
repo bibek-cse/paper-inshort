@@ -1,0 +1,295 @@
+# Group | location, followed by organisation and HTTPS listing page
+[West Bengal|India]
+WBPSC psc.wb.gov.in/current-application.jsp
+WB technical education tetsd.wb.gov.in/tetsd/orders
+WB polytechnics webscte.co.in/
+WB higher education wbsche.ac.in/
+WB college service wbcsc.org.in/wbcsc/
+WB government wb.gov.in/government-jobs.aspx
+Jadavpur University jadavpuruniversity.in/type-notifications/recruitment/
+MAKAUT makautwb.ac.in/page.php?id=340
+University of Calcutta www.caluniv.ac.in/news/news.html
+Kalyani University klyuniv.ac.in/recruitment/
+Burdwan University www.buruniv.ac.in/Demo/Template.php?menu=Recruitment
+University of North Bengal www.nbu.ac.in/
+Cooch Behar Government Engineering College cgec.org.in/
+Kalyani Government Engineering College www.kgec.edu.in/
+Jalpaiguri Government Engineering College www.jgec.ac.in/
+[Science|India]
+DRDO RAC rac.gov.in/
+DRDO drdo.gov.in/drdo/offerings/vacancies
+ISRO www.isro.gov.in/CurrentOpportunities.html
+NESAC nesac.gov.in/career/
+NRSC www.nrsc.gov.in/Career_ApplyOnline.php
+SAC careers.sac.gov.in/
+IIRS recruitment.iirs.gov.in/
+NIC recruitment.nic.in/
+NIELIT www.nielit.gov.in/recruitments
+MeitY www.meity.gov.in/vacancies
+C-DAC www.cdac.in/index.aspx?id=ca_freshers
+C-DOT www.cdot.in/cdotweb/web/careers.php
+SAMEER www.sameer.gov.in/recruitments
+CSIR www.csir.res.in/career-opportunities/recruitment
+CSIR CEERI www.ceeri.res.in/recruitments/
+CSIR CSIO www.csio.res.in/CommonNew.php?ds=361&page=1
+CSIR CMERI www.cmeri.res.in/vacancy
+CSIR NPL www.nplindia.org/index.php/recruitments/
+DST dst.gov.in/whatsnew
+BARC www.barc.gov.in/careers/recruitment.html
+BARC OCES www.barcocesexam.in/engineering/important-dates.html
+DAE dae.gov.in/recruitment/
+BIS www.bis.gov.in/career-opportunities/
+UIDAI career.uidai.gov.in/
+RBI opportunities.rbi.org.in/Scripts/Vacancies.aspx
+IDRBT www.idrbt.ac.in/careers/
+RBIH rbihub.in/careers/
+ReBIT rebit.org.in/careers
+SSC ssc.gov.in/
+UPSC upsconline.nic.in/
+Railway Kolkata www.rrbkolkata.gov.in/
+STQC www.stqc.gov.in/recruitment
+[PSU|India]
+HCL · Hindustan Copper www.hindustancopper.com/Page/Career_New
+BEL bel-india.in/job-notifications/?page_num=1
+POWERGRID powergrid.in/en/job-opportunities1
+ECIL www.ecil.co.in/jobs.html
+HAL hal-india.co.in/career
+AAI www.aai.aero/en/careers/recruitment
+BHEL careers.bhel.in/
+NPCIL www.npcilcareers.co.in/MainSiten/DefaultInfo.aspx?info=Oppurtunities
+ONGC ongcindia.com/web/eng/career/recruitment-notice
+BEML www.bemlindia.in/careers/
+RailTel www.railtel.in/careers.html
+RITES www.rites.com/Career
+SAIL sailcareers.com/
+NTPC careers.ntpc.co.in/recruitment/
+IOCL iocl.com/latest-job-opening
+GAIL gailonline.com/CRApplyingGail.html
+Coal India www.coalindia.in/career-cil/jobs-coal-india/
+Mazagon Dock mazagondock.in/english/career.aspx
+GRSE www.grse.in/career/
+BSNL www.bsnl.co.in/opencms/bsnl/BSNL/about_us/hrd/jobs.html
+[Institutes|India]
+IIT Bombay www.iitb.ac.in/career
+IIT Delhi home.iitd.ac.in/jobs-iitd/index.php
+IIT Madras recruit.iitm.ac.in/
+IIT Kanpur www.iitk.ac.in/dofa/rolling-advertisement
+IIT Kharagpur erp.iitkgp.ac.in/SRICStaffRecruitment2/temporaryJobs.htm
+IIT Roorkee iitr.ac.in/Careers/
+IIT Guwahati www.iitg.ac.in/iitg_recruitment_all
+IIT Patna www.iitp.ac.in/index.php/recruitments
+IIT Hyderabad iith.ac.in/careers/
+IIT Indore www.iiti.ac.in/careers
+IIT BHU iitbhu.ac.in/dean/dofa/recruitment
+IIT Gandhinagar iitgn.ac.in/careers
+IIT Ropar www.iitrpr.ac.in/jobs
+IIT Mandi www.iitmandi.ac.in/recruitment.php
+IIT Jodhpur www.iitj.ac.in/
+IIT Bhubaneswar www.iitbbs.ac.in/index.php/home/jobs/
+IIT Dhanbad www.iitism.ac.in/
+IIT Tirupati www.iittp.ac.in/recruitment
+IIT Palakkad iitpkd.ac.in/careers
+IIT Jammu www.iitjammu.ac.in/careers
+IIT Dharwad www.iitdh.ac.in/announcement
+IIT Bhilai www.iitbhilai.ac.in/index.php?pid=recruitment
+IIT Goa iitgoa.ac.in/careers/
+IISc iisc.ac.in/careers/
+ISI Kolkata www.isical.ac.in/jobs
+IIEST Shibpur www.iiests.ac.in/IIEST/AcaNotice
+NIT Durgapur nitdgp.ac.in/p/careers
+NIT Trichy www.nitt.edu/home/other/jobs/
+NIT Rourkela www.nitrkl.ac.in/Career/
+NIT Warangal nitw.ac.in/careers/
+NIT Calicut nitc.ac.in/recruitments
+NIT Surathkal www.nitk.ac.in/careers
+NIT Patna www.nitp.ac.in/Others/recruitment
+NIT Silchar www.nits.ac.in/recruitment
+NIT Sikkim nitsikkim.ac.in/
+NIT Delhi nitdelhi.ac.in/recruitment/
+NIT Hamirpur nith.ac.in/recruitment
+NIT Kurukshetra nitkkr.ac.in/jobs/
+MNIT Jaipur mnit.ac.in/quick_links/recruitment
+MNNIT Allahabad www.mnnit.ac.in/index.php/announcements/jobs
+VNIT Nagpur vnit.ac.in/
+IIIT Allahabad www.iiita.ac.in/announcements.php
+IIIT Delhi iiitd.ac.in/careers
+IIIT Hyderabad www.iiit.ac.in/careers/
+IIIT Bangalore www.iiitb.ac.in/careers
+IIIT Kalyani iiitkalyani.ac.in/
+IIIT Guwahati www.iiitg.ac.in/
+IIITDM Jabalpur www.iiitdmj.ac.in/jobs.php
+IIITDM Kancheepuram www.iiitdm.ac.in/
+IIIT Lucknow iiitl.ac.in/
+IISER Kolkata www.iiserkol.ac.in/web/en/announcements/positions/
+IISER Pune www.iiserpune.ac.in/opportunities
+IISER Mohali www.iisermohali.ac.in/careers
+IISER Bhopal www.iiserb.ac.in/
+IISER TVM www.iisertvm.ac.in/openings
+IISER Tirupati www.iisertirupati.ac.in/job-opportunities/
+IISER Berhampur www.iiserbpr.ac.in/
+NFSU www.nfsu.ac.in/career
+TIFR www.tifr.res.in/work_at_tifr.php
+[International|Japan]
+JSPS www.jsps.go.jp/english/e-fellow/
+RIKEN www.riken.jp/en/careers/openings/index.html
+NII www.nii.ac.jp/en/about/recruit/
+OIST www.oist.jp/admissions/research-internship
+JREC-IN jrecin.jst.go.jp/seek/SeekTop?ln=1
+University of Tokyo www.u-tokyo.ac.jp/en/about/jobs.html
+Kyoto University www.kyoto-u.ac.jp/en/jobs
+[International|Norway]
+Jobbnorge www.jobbnorge.no/search/en
+NTNU www.ntnu.edu/vacancies
+Oslo www.uio.no/english/about/vacancies/
+Bergen www.uib.no/en/about/84777/vacant-positions-uib
+Simula www.simula.no/careers
+UiT en.uit.no/om/jobbiuit
+[International|Singapore]
+A*STAR www.a-star.edu.sg/scholarships/home/international-awards/astar-research-attachment-programme-arap
+A*STAR careers careers.a-star.edu.sg/
+NUS careers.nus.edu.sg/search/?q=computer+vision
+NTU www.ntu.edu.sg/research/research-careers
+SUTD www.sutd.edu.sg/careers/
+SMU www.smu.edu.sg/careers
+[International|Malaysia]
+Malaysia scholarships biasiswa.mohe.gov.my/INTER/index.php
+Universiti Malaya career.um.edu.my/
+Monash Malaysia www.monash.edu.my/about/job-opportunities
+UTM people.utm.my/
+USM fellowship.myppsm.usm.my/
+Nottingham Malaysia www.nottingham.edu.my/Jobs/Index.aspx
+[International|Europe]
+EURAXESS euraxess.ec.europa.eu/jobs/search?keywords=computer%20vision
+MSCA marie-sklodowska-curie-actions.ec.europa.eu/actions/postdoctoral-fellowships
+EMBL www.embl.org/jobs/
+[International|Germany]
+DAAD www.daad.de/en/studying-in-germany/scholarships/daad-scholarships/
+Humboldt www.humboldt-foundation.de/en/apply/sponsorship-programmes/humboldt-research-fellowship
+Max Planck www.mpg.de/jobboard
+CISPA cispa.de/en/career
+[International|Switzerland]
+ETH Zurich jobs.ethz.ch/
+EPFL www.epfl.ch/about/working/
+Idiap www.idiap.ch/en/join-us/job-opportunities
+[International|UK]
+Oxford www.cs.ox.ac.uk/aboutus/vacancies/
+Cambridge www.jobs.cam.ac.uk/job/category/research/
+[International|Australia]
+CSIRO jobs.csiro.au/search/?q=machine+learning
+ANU jobs.anu.edu.au/
+[Industry|Global]
+TCS Research www.tcs.com/careers/india/internship
+Dolby Research careers.dolby.com/search/?q=research
+HCLTech www.hcltech.com/careers
+Microsoft Research www.microsoft.com/en-us/research/careers/open-positions/
+Google Research research.google/careers/
+Google DeepMind job-boards.greenhouse.io/deepmind
+OpenAI api.ashbyhq.com/posting-api/job-board/openai
+Anthropic boards-api.greenhouse.io/v1/boards/anthropic/jobs
+Amazon Science www.amazon.science/careers
+Adobe Research research.adobe.com/careers/
+IBM Research research.ibm.com/careers
+Samsung Research research.samsung.com/careers
+Sony AI ai.sony/join-us?hsLang=en
+MERL www.merl.com/employment/
+Nokia Bell Labs www.nokia.com/bell-labs/careers/
+Qualcomm www.qualcomm.com/company/careers
+NEC Labs www.nec-labs.com/careers/
+Apple ML jobs.apple.com/en-us/search?search=computer%20vision
+Meta AI ai.meta.com/careers/
+NVIDIA research.nvidia.com/careers
+[International|Singapore]
+SINGA www.a-star.edu.sg/Scholarships/for-graduate-studies/singapore-international-graduate-award-singa
+NUS Computing www.comp.nus.edu.sg/about/depts/cs/recruitment/
+[International|Japan]
+MEXT www.in.emb-japan.go.jp/Education/Scholarships.html
+Osaka University www.osaka-u.ac.jp/en/guide/employment
+Kyushu University www.kyushu-u.ac.jp/en/faculty/recruitment/
+AIST www.aist.go.jp/aist_e/humanres/
+NAIST www.naist.jp/en/about_naist/job_opportunities/
+[International|Norway]
+OsloMet www.oslomet.no/en/work/job-openings
+NMBU www.nmbu.no/en/vacancies
+SINTEF www.sintef.no/en/career/vacant-positions/
+[International|Malaysia]
+UTP www.utp.edu.my/Pages/Careers.aspx
+Sunway University sunwayuniversity.edu.my/careers
+[International|Denmark]
+Copenhagen employment.ku.dk/all-vacancies/
+Aarhus international.au.dk/about/profile/vacant-positions
+DTU www.dtu.dk/english/about/job-and-career/vacant-positions
+[International|Sweden]
+KTH www.kth.se/en/om/work-at-kth/lediga-jobb
+Lund www.lunduniversity.lu.se/vacancies
+Uppsala www.uu.se/en/about-uu/join-us/jobs-and-vacancies
+Chalmers www.chalmers.se/en/about-chalmers/work-with-us/vacancies/
+[International|Finland]
+Aalto www.aalto.fi/en/open-positions
+Helsinki jobs.helsinki.fi/search/
+Oulu www.oulu.fi/en/university/careers/open-positions
+[International|Netherlands]
+AcademicTransfer www.academictransfer.com/en/jobs/
+TU Delft careers.tudelft.nl/search/
+Amsterdam vacancies.uva.nl/search/
+Twente utwentecareers.nl/en/vacancies/
+Eindhoven jobs.tue.nl/en/vacancies.html
+Radboud www.ru.nl/en/working-at/job-opportunities
+[International|France]
+Inria jobs.inria.fr/public/classic/en/offres
+CNRS emploi.cnrs.fr/
+[International|Canada]
+Mitacs www.mitacs.ca/our-programs/globalink-research-award/
+Vector Institute vectorinstitute.ai/careers/
+Mila apply.workable.com/mila-2/?lng=en
+[International|USA]
+MIT CSAIL www.csail.mit.edu/careers
+Stanford postdocs postdocs.stanford.edu/prospective-postdocs/open-postdoctoral-positions
+Berkeley aprecruit.berkeley.edu/apply
+UCLA recruit.apo.ucla.edu/apply
+[International|UAE]
+MBZUAI mbzuai.ac.ae/careers/
+[International|UK]
+Imperial www.imperial.ac.uk/jobs/search-jobs/
+Alan Turing Institute www.turing.ac.uk/work-turing
+[Industry|Global]
+Waymo boards-api.greenhouse.io/v1/boards/waymo/jobs
+Applied Intuition boards-api.greenhouse.io/v1/boards/appliedintuition/jobs
+Scale AI boards-api.greenhouse.io/v1/boards/scaleai/jobs
+Anduril boards-api.greenhouse.io/v1/boards/andurilindustries/jobs
+Databricks boards-api.greenhouse.io/v1/boards/databricks/jobs
+Roblox boards-api.greenhouse.io/v1/boards/roblox/jobs
+Reddit boards-api.greenhouse.io/v1/boards/reddit/jobs
+Figure AI boards-api.greenhouse.io/v1/boards/figureai/jobs
+SoundHound boards-api.greenhouse.io/v1/boards/soundhoundinc/jobs
+ElevenLabs api.ashbyhq.com/posting-api/job-board/elevenlabs
+Cohere api.ashbyhq.com/posting-api/job-board/cohere
+Perplexity api.ashbyhq.com/posting-api/job-board/perplexity
+Harvey api.ashbyhq.com/posting-api/job-board/harvey
+[Institutes|India]
+IIT Bombay IRCC www.ircc.iitb.ac.in/IRCC-Webpage/rnd/RecruitmentGenerateCircular.jsp
+IIT Delhi IRD ird.iitd.ac.in/vacancies
+IIT Madras research icandsr.iitm.ac.in/recruitment/
+IIT Kanpur projects www.iitk.ac.in/dord/project/
+IIT Bombay CSE www.cse.iitb.ac.in/
+IIIT Sri City www.iiits.ac.in/careers/
+IISc CSA www.csa.iisc.ac.in/
+Visva Bharati www.visvabharati.ac.in/CareeratVB.html
+University of Hyderabad uohyd.ac.in/careers-uoh/
+Tezpur University www.tezu.ernet.in/other/jobs.htm
+NIT Meghalaya nitm.ac.in/
+NIT Agartala www.nita.ac.in/
+NIT Goa www.nitgoa.ac.in/
+NIT Jamshedpur www.nitjsr.ac.in/
+NIT Mizoram www.nitmz.ac.in/
+NIT Manipur www.nitmanipur.ac.in/
+NIT Raipur www.nitrr.ac.in/
+NIT Andhra Pradesh www.nitandhra.ac.in/
+[West Bengal|India]
+WBPSC notices psc.wb.gov.in/advertisement.jsp
+WBPSC announcements psc.wb.gov.in/notification_announcement.jsp
+Technical education council sctvesd.wb.gov.in/
+[International|Singapore]
+SIPGA www.a-star.edu.sg/scholarships/home/international-awards/singapore-international-pre-graduate-award
+[Science|India]
+NIC recruitment www.nic.in/recruitments/
+NIELIT applications www.calicut.nielit.in/nic/
