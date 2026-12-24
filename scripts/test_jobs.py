@@ -24,4 +24,16 @@ class Checks(unittest.TestCase):
         self.assertFalse(scan('Result for lecturer in Electronics'))
         self.assertFalse(jobs.candidate(src,'Research Scientist','', 'javascript:test'))
 
+    def test_pages(self):
+        r={}
+        jobs.facts(r,[(3,"A PhD degree in Computer Science. Application deadline 12 April 2028.",'PDF'),
+                      (4,"Upper age limit 30 years as on 15 March 2028. GATE optional.",'OCR')])
+        self.assertEqual((r['end'],r['limit'],r['gate']),('2028-04-12',30,'No GATE'))
+        self.assertTrue(any(x['page']==4 and x['via']=='OCR' for x in r['checks']))
+        self.assertFalse(jobs.details("Upper age limit 28 years."+' x'*120+" as on 4 April 2028",'Lab')['cutoff'])
+
+    def test_reject_feed_collapse(self):
+        with self.assertRaises(RuntimeError):
+            jobs.validate({},[{'state':'Read'}]*150,[1]*100)
+
 if __name__=='__main__':unittest.main()

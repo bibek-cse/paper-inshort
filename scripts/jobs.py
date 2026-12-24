@@ -44,9 +44,10 @@ def details(t,org):
     end=next(dates(closing[1]),'') if closing else ''
     if not end and ds and (org=='NTNU' or (org in ('POWERGRID','ISRO','HCL · Hindustan Copper') and len(ds)>=2)): end=ds[-1]
     if org=='IIT Hyderabad' and ds and 'rolling' not in t.lower(): end=ds[0]
-    age=re.search(r'(?:maximum age|upper age(?: limit)?|age limit|not exceeding)\D{0,15}(\d\d)\s*(?:years|yrs)\b',t,re.I)
+    age=re.search(r'(?:maximum age|upper age(?: limit)?|age limit|not above|not exceeding)\D{0,15}(\d\d)\s*(?:years|yrs)\b',t,re.I)
     cutoff=re.search(r'(?:as (?:on|of)|reckoned on)\s*[:\-]?\s*('+DATE+')',t,re.I)
     born=re.search(r'born (?:on or )?after\s*('+DATE+')',t,re.I)
+    if cutoff and (not age or abs(cutoff.start()-age.start())>150):cutoff=None
     gate='Unknown'
     if re.search(r'\bGATE\b',t):
         gate='Check GATE'
@@ -146,21 +147,85 @@ def scan(src,fetch):
     except Exception as e:src['state']='Check manually'
     return []
 
-def enrich(row,fetch):
-    """Only parse notices hosted on their own configured site."""
+def notice_pages(raw):
+    """Keep page boundaries. Limit OCR cost for scanned notices."""
+    result=subprocess.run(['pdftotext','-l','20','-','-'],timeout=12,input=raw,
+        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True)
+    pages=result.stdout.decode('utf8','replace').split('\f')
+    if pages and not pages[-1].strip():pages.pop()
+    for n,page in enumerate(pages[:20],1):
+        text=clean(page)
+        if len(text)<60 and n<=3:
+            try:
+                image=subprocess.run(['pdftoppm','-f',str(n),'-singlefile','-scale-to','1700','-gray','-'],
+                    input=raw,capture_output=True,check=True,timeout=8)
+                ocr=subprocess.run(['tesseract','stdin','stdout','-l','eng'],input=image.stdout,
+                    capture_output=True,check=True,timeout=12)
+                text=clean(ocr.stdout.decode('utf8','replace'))
+                yield n,text,'OCR'
+                continue
+            except (OSError,subprocess.SubprocessError):pass
+        if text:yield n,text,'PDF'
+
+def facts(row,pages):
+    snippets={}
+    patterns={
+      'Deadline':r'closing date|last date|application deadline|apply by|deadline for applications',
+      'Age':r'age limit|maximum age|upper age|not above \d+ years|born on or after',
+      'GATE':r'\bGATE\b',
+      'Degree':r'Ph\.?\s?D\.? (?:degree|required|in)|doctoral degree|master.s degree|M\.?Tech\.?[/ ]|diploma in electronics|B\.?Tech\.?[/ ]',
+      'Term':r'fixed.term|permanent position|contractual|tenure of|duration: permanent',
+      'Pay':r'stipend|pay scale|remuneration|salary range|pay level',
+      'Fee':r'application fee|examination fee'}
+    info=[]
+    for n,t,via in pages:
+        if not t:continue
+        info.append(details(t,'notice'))
+        for k,pat in patterns.items():
+            if k in snippets:continue
+            m=re.search(pat,t,0 if k=='GATE' else re.I)
+            if m:snippets[k]=dict(label=k,page=n,via=via,text=t[max(0,m.start()-36):m.end()+116])
+    if not info:return
+    row['checks']=list(snippets.values())
+    for key in ['end','limit','gate','born','cutoff']:
+        choices={d[key] for d in info if d[key] and d[key]!='Unknown'}
+        if len(choices)==1 and row.get(key) in (None,'','Unknown'):
+            row[key]=choices.pop()
+    if not row.get('evidence'):
+        row['evidence']=' … '.join(x['text'] for x in snippets.values() if x['label'] in ('Degree','Age','Term'))[:380]
+
+def enrich(row,fetch,hosts):
     url=row['url']
-    if '.pdf' not in url.lower():return
+    host=urlsplit(url).hostname
+    norway=re.match(r'https://www\.jobbnorge\.no/en/available-jobs/job/(\d+)/',url)
+    if norway:
+        url='https://www.jobbnorge.no/en/available-jobs/joblisting/pdf/'+norway[1]
+    elif host!=hosts[row['org']] or urlsplit(url).username:return
+    elif not urlsplit(url).path.lower().endswith('.pdf') and row['org'] not in ('Dolby Research','Microsoft Research','IIT Delhi','NTU','NUS','RIKEN','IIT Bombay','IIT Kanpur','IIT Guwahati','IIT Roorkee','WBPSC','BEL','NESAC'):return
     try:
         raw,_=fetch(url)
-        if not raw.startswith(b'%PDF'):return
-        text=clean(subprocess.run(['pdftotext','-l','8','-','-'],timeout=9,input=raw,
-                   stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True).stdout.decode('utf8','replace'))
-        info=details(text,row['org'])
-        for k,v in info.items():
-            if v and v!='Unknown' and row.get(k) in (None,'','Unknown'):row[k]=v
-        evidence=re.findall(r'.{0,30}\b(?:diploma in electronics|electronics and communication|biometrics?|deepfake|computer vision|GATE|upper age|age limit|maximum age|last date|closing date|as on)\b.{0,70}',text,re.I)
-        row['evidence']=' … '.join(evidence[:5])
-    except (OSError,requests.RequestException,subprocess.SubprocessError,ValueError):pass
+        if raw.startswith(b'%PDF'):
+            row['document']=url
+            facts(row,notice_pages(raw))
+        elif not norway:
+            soup=BeautifulSoup(raw,'html.parser')
+            for x in soup.select('header,nav,footer,script,style'):x.decompose()
+            content=soup.select_one('[itemprop=description],.jobdescription,article,main') or soup
+            text=clean(content.get_text(' ',strip=True))[:24000]
+            if len(text)>300 and not match(r'access denied|just a moment|captcha',text[:250]):
+                facts(row,[(0,text,'HTML')])
+    except (OSError,requests.RequestException,subprocess.SubprocessError,ValueError):
+        row['partial']=True
+
+def validate(items,sites,previous):
+    read=sum(s['state']=='Read' for s in sites)
+    if read<max(30,len(sites)*.35) or len(items)<max(1,len(previous)*.4):
+        raise RuntimeError('Coverage dropped sharply. Keeping prior feed.')
+    for url,row in items.items():
+        if not row['title'].strip() or not url.startswith('https://') or not urlsplit(url).hostname:
+            raise ValueError('Invalid listing')
+        if row.get('end'):dt.date.fromisoformat(row['end'])
+    return read
 
 # Notice-specific facts are tied to the exact advertisement and expire with it.
 def verified(row):
@@ -190,13 +255,16 @@ def main(fetch=download):
                 row.update(first=prev.get(url,{}).get('first',TODAY.isoformat()),seen=TODAY.isoformat())
                 items.setdefault(url,row)
         hosts={s['org']:urlsplit(s['url']).hostname for s in sites}
-        pdfs=[x for x in items.values() if '.pdf' in x['url'].lower() and urlsplit(x['url']).hostname==hosts[x['org']]]
-        list(pool.map(lambda x:enrich(x,fetch),pdfs[:60]))
+        notices=sorted(items.values(),key=lambda x:'.pdf' not in x['url'].lower())
+        list(pool.map(lambda row:enrich(row,fetch,hosts),notices))
     for url,row in list(items.items()):
         verified(row)
+        if url in prev and row['end'] and prev[url].get('end') and row['end']!=prev[url]['end']:
+            row['previousEnd']=prev[url]['end']
+        elif prev.get(url,{}).get('previousEnd') and row['end']==prev[url]['end']:
+            row['previousEnd']=prev[url]['previousEnd']
         if row['end'] and row['end']<TODAY.isoformat(): del items[url]
-    ok=sum(s['state']=='Read' for s in sites)
-    if ok<30:raise RuntimeError('Insufficient coverage, keeping prior snapshot')
+    ok=validate(items,sites,prev)
     failed={s['org'] for s in sites if s['state']!='Read'}
     for url,row in prev.items():
         if match('one.stop solution',row['title']):continue
@@ -205,6 +273,9 @@ def main(fetch=download):
     for s in sites:
         s['count']=sum(x['org']==s['org'] for x in items.values())
     print(len(sites),'sources,',ok,'read,',len(items),'candidates')
-    OUT.write_text(json.dumps(dict(updated=NOW.isoformat(timespec='seconds'),sites=sites,items=list(items.values())),ensure_ascii=False,separators=(',',':'))+'\n')
+    tmp=OUT.with_suffix('.tmp')
+    tmp.write_text(json.dumps(dict(updated=NOW.isoformat(timespec='seconds'),sites=sites,items=list(items.values())),ensure_ascii=False,separators=(',',':'))+'\n')
+
+    tmp.replace(OUT)
 
 if __name__=='__main__': main()
