@@ -42,13 +42,21 @@ def check(browser,origin):
     arch=page.locator('.slide.arch')
     expect(arch).to_be_visible()
     expect(arch.locator('.figbox.none')).to_have_count(0)
-    arch.evaluate("""el => {
+    page.click('#deckClose')
+    # Keep the fixture separate from asynchronous reader refreshes.
+    page.evaluate("""() => {
+        const el=document.createElement('div');
+        el.id='method-test';
+        el.className='slide arch';
+        el.style.cssText='position:fixed;inset:0;background:white;z-index:99999';
+        document.body.appendChild(el);
         const lines = [
             'In the first stage, an audio encoder extracts representations from a sequence of overlapping time windows and compares these with the reference samples.',
             'In the second stage, a language model generates a description of the detected changes.'
         ];
         el.innerHTML=MethodView.paper({methodLines:lines},{});
     }""")
+    arch=page.locator('#method-test')
     expect(arch.locator('.methodMap.linked li')).to_have_count(2)
     arch.locator('summary').first.click()
     expect(arch.locator('details[open] p')).to_contain_text('reference samples.')
@@ -56,7 +64,7 @@ def check(browser,origin):
     assert page.evaluate("""() => !MethodView.paper({methodLines:[
         'An encoder processes samples.', 'A detector identifies artifacts.'
     ]},{}).includes('methodMap linked')""")
-    page.click('#deckClose')
+    arch.evaluate('el=>el.remove()')
     page.evaluate("document.querySelectorAll('.reel [data-act=save]')[0].click()")
     page.evaluate("document.querySelectorAll('.reel [data-act=save]')[1].click()")
     page.click('#dock [data-go=saved]')
