@@ -64,7 +64,33 @@ class MainActivity : ComponentActivity() {
             web.evaluateJavascript("window.PaperInShotBackup && window.PaperInShotBackup.sync()", null)
         }
     }
+    private val alerts by lazy { getSharedPreferences(JobAlerts.STORE, MODE_PRIVATE) }
+    private val allowAlerts = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        JobAlerts.set(this, granted)
+        web.evaluateJavascript("window.dispatchEvent(new Event('job-permission'))",null)
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if(intent.getBooleanExtra("jobs",false)) web.evaluateJavascript("document.querySelector('[data-tab=jobs]')?.click()",null)
+    }
     inner class Bridge {
+        @JavascriptInterface fun alertsEnabled(): Boolean =
+            alerts.getBoolean("enabled",false) && getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+        @JavascriptInterface fun alertOptions(options: String) {
+            if(options.length<=150000)alerts.edit().putString("options",options).apply()
+        }
+        @JavascriptInterface fun toggleAlerts(on: Boolean) {
+            runOnUiThread {
+                if(web.url?.startsWith(site)!=true)return@runOnUiThread
+                if(on && android.os.Build.VERSION.SDK_INT>=33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    allowAlerts.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    JobAlerts.set(this@MainActivity,on)
+                    web.evaluateJavascript("window.dispatchEvent(new Event('job-permission'))",null)
+                }
+            }
+        }
         @JavascriptInterface fun saveSnapshot(json: String) {
             if (json.length > 3_000_000) return
             executor.execute {
@@ -74,7 +100,7 @@ class MainActivity : ComponentActivity() {
                     val keys = parsed.keys()
                     while (keys.hasNext()) {
                         val key = keys.next()
-                        if (key.startsWith("rr_") || key.startsWith("deck-") || key.startsWith("concept-")) {
+                        if (key == "jobs.saved" || key.startsWith("rr_") || key.startsWith("deck-") || key.startsWith("concept-")) {
                             safe.put(key, parsed.get(key))
                         }
                     }
@@ -150,7 +176,7 @@ class MainActivity : ComponentActivity() {
                 }
                 view.evaluateJavascript("""(function(){
                     if(window.PaperInShotBackup)return;
-                    const snapshot=()=>{let x={};for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i);if(k.startsWith('rr_')||k.startsWith('deck-')||k.startsWith('concept-'))x[k]=localStorage.getItem(k)}return JSON.stringify(x)};
+                    const snapshot=()=>{let x={};for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i);if(k==='jobs.saved'||k.startsWith('rr_')||k.startsWith('deck-')||k.startsWith('concept-'))x[k]=localStorage.getItem(k)}return JSON.stringify(x)};
                     window.PaperInShotBackup={sync:()=>PaperInShotNative.saveSnapshot(snapshot()),chooseFolder:()=>PaperInShotNative.selectBackupFolder()};
                     window.addEventListener('online',()=>window.PaperInShotBackup.sync());
                     window.addEventListener('visibilitychange',()=>{if(!document.hidden)window.PaperInShotBackup.sync()});
@@ -160,7 +186,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         try { connectivity.registerDefaultNetworkCallback(networkCallback) } catch (_: Exception) { }
-        web.loadUrl(site)
+        web.loadUrl(if(intent.getBooleanExtra("jobs",false)) site+"#jobs" else site)
     }
     override fun onResume() {
         super.onResume()

@@ -13,3 +13,11 @@ Open `android-app` in Android Studio (JDK 17, Android SDK 35), sync Gradle, and 
 - Restoring fills missing keys and does not overwrite existing browser values. Do not treat this as multi-device synchronization.
 - The WebView JavaScript bridge must only be exposed to the trusted GitHub Pages origin. External links open in the system browser.
 - This is an initial Android implementation and has not yet been device-tested.
+
+### Job alerts (1.1)
+Open Jobs → My filters → Job alerts and allow notifications. Android periodically
+checks the public feed on a connected device, approximately every six hours.
+The first scan establishes a baseline. Later scans notify on new keyword matches
+subject to the GATE preference, plus saved deadlines 7, 3 and 1 day away. Android
+can delay delivery. Age and qualification checks remain in the Jobs screen.
+Saved job URLs are included in backups. The birth date is not backed up.
