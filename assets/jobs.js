@@ -17,9 +17,11 @@ const Jobs = (() => {
     const dob=prefs.dob;
     if (!x.limit && !x.born) return {label:'Age unverified'};
     let label=x.born?'Born on or after '+fmt(x.born):'Max '+x.limit+(x.cutoff?' on '+fmt(x.cutoff):' · check cutoff');
+    if (x.limits) label='M.E. ≤ '+x.limits[0]+' · postdoc ≤ '+x.limits[1]+' on '+fmt(x.cutoff);
     if (!dob || !(x.born || x.cutoff)) return {label};
     const years=x.cutoff ? Number(x.cutoff.slice(0,4))-Number(dob.slice(0,4))-(x.cutoff.slice(5)<dob.slice(5)?1:0) : null;
     const over=x.born ? dob<x.born : years>x.limit;
+    if(x.limits&&years>x.limits[0]&&!over)return {label:label+' · age '+years+' · check M.E. relaxation'};
     return {label:label+(years===null?'':' · age '+years)+(over?' · check relaxation':' · within listed limit'),over};
   }
   function rank(x) {
@@ -38,6 +40,7 @@ const Jobs = (() => {
     if(tags.includes('West Bengal'))score+=32;
     if(['Science','PSU'].includes(s.group))score+=12;
     if(tags.includes('Diploma'))score+=12;
+    if(s.state!=='Read')score-=15;
     if(x.end)score+=12;
     if(prefs.gate==='Prefer no GATE')score+=x.gate==='GATE route'?-25:x.gate==='No GATE'?14:0;
     if(a.over)score-=90;
@@ -69,7 +72,7 @@ const Jobs = (() => {
     at('#jread').hidden=sites;
     at('#jsort').hidden=sites;
     const portals=data.sites.filter(s=>!sites&&(!region||s.region===region)&&
-      (query?s.org.toLowerCase().includes(query.toLowerCase()):active===s.group||
+      (query?s.org.toLowerCase().includes(query.toLowerCase()):active===s.group||(active==='Postdocs'&&s.org.endsWith('postdocs'))||
       (active==='Diploma'&&/WBPSC|WB polytechnics|technical education|Copper|ECIL|ISRO|BEL/.test(s.org))));
     at('.jquick').replaceChildren();
     if(portals.length){

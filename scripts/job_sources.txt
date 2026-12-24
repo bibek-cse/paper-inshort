@@ -76,7 +76,7 @@ IIT Madras recruit.iitm.ac.in/
 IIT Kanpur www.iitk.ac.in/dofa/rolling-advertisement
 IIT Kharagpur erp.iitkgp.ac.in/SRICStaffRecruitment2/temporaryJobs.htm
 IIT Roorkee iitr.ac.in/Careers/
-IIT Guwahati www.iitg.ac.in/iitg_recruitment_all
+IIT Guwahati online.iitg.ac.in/ipdf/
 IIT Patna www.iitp.ac.in/index.php/recruitments
 IIT Hyderabad iith.ac.in/careers/
 IIT Indore www.iiti.ac.in/careers
@@ -293,3 +293,13 @@ SIPGA www.a-star.edu.sg/scholarships/home/international-awards/singapore-interna
 [Science|India]
 NIC recruitment www.nic.in/recruitments/
 NIELIT applications www.calicut.nielit.in/nic/
+[Institutes|India]
+IIT Bombay postdocs faculty.iitb.ac.in/apply-iitb/post-doc-fellows
+IIT Kanpur postdocs iitk.ac.in/dofa/index.php/institute-postdoctoral-fellowship
+IIT Delhi CSE postdocs homecse.iitd.ac.in/institute-postdoctoral-fellow-ipdf-applications/
+IIT Madras AI postdocs wsai.iitm.ac.in/fellowships/
+IIT Roorkee postdocs iitr.ac.in/Careers/Other%20job%20openings/Post%20Doctoral%20Fellowship%20Position.html
+IIT Kharagpur LAN Lab lanlab.iitkgp.ac.in/pages/openings.html
+[Science|India]
+DRDO vacancies www.drdo.gov.in/drdo/en/offerings/vacancies
+DRDO recruitment rac.gov.in/index.php?lang=en&id=0

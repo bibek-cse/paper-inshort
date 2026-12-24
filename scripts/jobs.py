@@ -57,13 +57,14 @@ def details(t,org):
                 born=next(dates(born[1]),'') if born and 'on or' in born[0].lower() else '')
 
 DOMAIN=r'biometric|deep.?fake|forensic|watermark|computer vision|image processing|multimedia|signal processing|face recognition|spoof|content authenticity|generat\w* (?:with|by) ai|synthetic media|document fraud|multimodal|machine learning|artificial intelligence|deep learning|computer science|electronics|electronic engineering|\b(?:ECE|CSE|AI|ML|DSP)\b'
-ROLES=r'post[ -]?doc|research(?:er| fellow| intern| engineer| scientist| associate| assistant| scholar| officer)|professor|faculty (?:position|recruitment)|scientist|lecturer|polytechnic|fellowship|scholarship|internship|visiting scholar|technical (?:officer|assistant)|(?:trainee|project|junior|graduate|assistant|probationary|diploma) engineer|engineer trainee|technician|diploma|instructor|scientific (?:assistant|officer)|\bJRF\b|project associate|apprentice'
+ROLES=r'post[ -]?doc|research(?:er| attachment| fellow| intern| engineer| scientist| associate| assistant| scholar| officer)|professor|faculty (?:position|recruitment)|scientist|lecturer|polytechnic|fellowship|scholarship|internship|visiting scholar|technical (?:officer|assistant)|(?:trainee|project|junior|graduate|assistant|probationary|diploma) engineer|engineer trainee|technician|diploma|instructor|scientific (?:assistant|officer)|\bJRF\b|project associate|apprentice'
 NOISE=r'result|short.?list|selected candidate|selection list|answer key|cut.off marks|admit card|roll no|merit list|interview (?:schedule|call|letter)|provisionally|cancell|document verification|syllabus|ineligible|archive|minutes of|tender|recruitment rules|guidelines for|annual report|seniority|fee structure|waiting list|list of (?:eligible|candidate|applicant)|final list|scores? of|written test held|postpon|award ceremony|exam schedule|screening test|objection|status of application'
 def match(pattern,t):
     return bool(re.search(pattern,t,re.I))
 
 def candidate(src,title,context,link):
     title=clean(title).replace('(jobbnorge.no)','').strip()
+    if match(r'one.stop solution|^scholarships and fellowships$|^professor in charge|^faculty recruitment$|^apprenticeship opportunities$',title):return
     if src['org']=='NESAC' and '/2026/12/' in link and 'psc-rs-jrf' in link:return
     if not title or not link.startswith('https://') or len(link)>650: return
     t=clean(context)[:620] if title in clean(context) else title
@@ -118,8 +119,14 @@ def entries(src,raw,url):
         row=a.find_parent('tr') or a.find_parent('li') or a.find_parent('p')
         t=clean(row.get_text(' ',strip=True)) if row else title
         if len(t)>650 or (row and len(row.select('a'))>6): t=title
+        if src['org']=='IIT Delhi' and 'ipdf_' in href.lower():
+            title='Institute Postdoctoral Fellowship · '+href.split('/')[-1].replace('_',' ')
+            t=title
         if not title:continue
         yield title,t,link
+    if src['org'].endswith('postdocs') or src['org']=='IIT Guwahati':
+        if match(r'post[ -]?doc|IPDF',soup.get_text(' ',strip=True)):
+            yield 'Institute postdoctoral opportunities · programme page', '', url
     if src['org'] in ('JSPS','Humboldt','MSCA','OIST','A*STAR','TCS Research','SIPGA','IIT Kanpur'):
         title=clean(soup.title.get_text()) if soup.title else ''
         if src['org']=='IIT Kanpur' and 'Assistant Professor' in soup.get_text():title='Assistant Professor · Rolling advertisement'
@@ -157,6 +164,10 @@ def enrich(row,fetch):
 
 # Notice-specific facts are tied to the exact advertisement and expire with it.
 def verified(row):
+    if row['url']=='https://www.idrbt.ac.in/wp-content/uploads/2026/12/PostDocMTech-Dec2026.pdf':
+        row.update(title='Banking technology research · Postdoctoral and M.E./M.Tech positions',
+            cutoff='2027-01-31',limits=[30,35],limit=35,
+            evidence='M.E./M.Tech up to 30 years · postdoc up to 35 years on 31 January 2027. ECE, CSE, security and related disciplines. Full-time, on site, annually renewable for up to three years.')
     if row['org']=='POWERGRID' and 'CC/03/2026' in row['title']:
         row.update(limit=28,cutoff='2027-03-31',gate='GATE route',evidence='Electronics & Communication · GATE 2027 EC · 60% or equivalent. Check the application window in the detailed advertisement.')
     if row['url']=='https://www.isro.gov.in/NESACRecruitment25.html':
@@ -188,6 +199,7 @@ def main(fetch=download):
     if ok<30:raise RuntimeError('Insufficient coverage, keeping prior snapshot')
     failed={s['org'] for s in sites if s['state']!='Read'}
     for url,row in prev.items():
+        if match('one.stop solution',row['title']):continue
         if row['org'] in failed and row['seen']>=(TODAY-dt.timedelta(days=3)).isoformat() and (not row['end'] or row['end']>=TODAY.isoformat()):
             items.setdefault(url,row)
     for s in sites:
