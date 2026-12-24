@@ -8,11 +8,38 @@ const Jobs = (() => {
   const fmt = d => new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
   const primary = /biometric|forensic|watermark|deep.?fake|anti.?spoof|face recognition|media integrity|generated (with|by) ai|synthetic media|document fraud/i;
   const related = /computer vision|signal processing|image processing|multimodal|audio|multimedia|video|machine learning|artificial intelligence|computer science|electronics|\b(ai|ece|cse|ml|dsp)\b/i;
-  const groups=['Top picks','All','New','Saved','Postdocs','Funding & internships','Faculty','West Bengal','Science','PSU','Diploma','Institutes','International','Industry','Sources'];
+  const groups=['Top picks','All','New','Saved','Dated','During PhD','After PhD','Tracked','Postdocs','Funding & internships','Faculty','West Bengal','Science','PSU','Diploma','Institutes','International','Industry','Sources'];
   let prefs=read('settings',{dob:'',keys:'biometric, deepfake, forensics, watermarking, computer vision',gate:'Prefer no GATE'});
   let saved=read('saved',{}), seen=new Set(read('seen',[])), data, active='Top picks',query='',region='',sort='Best match',ageOnly=false,container,limit=24;
   const box=()=>document.getElementById('jobsBoard');
   const siteMap=new Map();
+  const native=window.PaperInShotNative?.toggleAlerts ? window.PaperInShotNative : null;
+  const tracked=read('tracker',{});
+  function saveJobs(){
+    put('saved',saved);put('tracker',tracked);
+    native?.alertOptions(JSON.stringify({keys:prefs.keys,gate:prefs.gate,saved:Object.keys(saved)}));
+  }
+  function fit(x,t,tags){
+    const reasons=[];
+    const post=!x.limits&&(/post.?doc/i.test(x.title)||/Ph\.?D\.? (?:degree in|required)/i.test(t));
+    if(x.end)tags.push('Dated');
+    if(tracked[x.url])tags.push('Tracked');
+    if(post){
+      tags.push('After PhD');
+      if(prefs.stage!=='PhD awarded')reasons.push(prefs.award&&x.end&&x.end<prefs.award?'Closes before planned PhD award':'Verify PhD award requirement');
+    }else if(/research attachment|research intern|visiting scholar|doctoral internship/i.test(t)){
+      tags.push('During PhD');reasons.push('Check visiting student rules');
+    }
+    const fields=(prefs.fields||'').split(',').map(k=>k.trim().toLowerCase()).filter(k=>k.length>=2&&t.toLowerCase().includes(k));
+    if(fields.length)reasons.push('Mentions '+fields.join(', '));
+    if(x.gate==='GATE route'&&prefs.exam==='No valid score')reasons.push('GATE score needed');
+    if(x.previousEnd)reasons.push('Previously due '+fmt(x.previousEnd));
+    return {reasons,boost:(fields.length?14:0)+(tags.includes('During PhD')&&prefs.stage==='PhD in progress'?20:0)-(prefs.exam==='No valid score'&&x.gate==='GATE route'?40:0)};
+  }
+  function evidence(x,match){
+    const rows=(x.checks||[]).map(c=>'<p><b>'+html(c.label)+'</b> · <a target="_blank" rel="noopener noreferrer" href="'+link(x.document||x.url)+(c.page?'#page='+Number(c.page):'')+'">'+html(c.via)+(c.page?' p. '+Number(c.page):'')+' ↗</a><br>'+html(c.text)+'</p>').join('');
+    return '<div class="fitNote">'+html(match.reasons.join(' · '))+'</div><details><summary>Evidence & application status</summary><p>'+html(x.evidence||x.context||'Check the official notice for details.')+'</p>'+rows+'<p>First found '+fmt(x.first)+' · Last seen '+fmt(x.seen)+'. Verify eligibility at source.</p><label>Track application <select data-track="'+html(x.url)+'">'+opts(['Untracked','Shortlisted','Preparing','Applied','Interview','Offer','Closed'],tracked[x.url])+'</select></label></details>';
+  }
   function age(x) {
     const dob=prefs.dob;
     if (!x.limit && !x.born) return {label:'Age unverified'};
@@ -43,23 +70,28 @@ const Jobs = (() => {
     if(s.state!=='Read')score-=15;
     if(x.end)score+=12;
     if(prefs.gate==='Prefer no GATE')score+=x.gate==='GATE route'?-25:x.gate==='No GATE'?14:0;
+    const match=fit(x,t,tags);score+=match.boost;
     if(a.over)score-=90;
     if(!seen.has(x.url))tags.push('New');
     if(saved[x.url])tags.push('Saved');
-    return {x,s,all,t,tags,score,a,key};
+    return {x,s,all,t,tags,score,a,key,match};
   }
   function list() {
     const keys=query.toLowerCase().trim().split(/\s+/);
-    const found=data.items.map(rank).filter(({x,s,all,tags,score,a})=>
-      (!x.end||x.end>=today()) && (!region||s.region===region) && keys.every(k=>all.toLowerCase().includes(k)) &&
-      (!ageOnly||!a.over) && (active==='Top picks'?score>=32:active==='All'||tags.includes(active)) &&
-      (prefs.gate!=='No GATE stated'||x.gate==='No GATE') && (prefs.gate!=='Hide GATE routes'||x.gate!=='GATE route'));
+    const archive=['Saved','Tracked'].includes(active);
+    const entries=archive?[...data.items,...Object.values(saved).filter(x=>x?.url&&!data.items.some(r=>r.url===x.url))]:data.items;
+    const found=entries.map(rank).filter(({x,s,all,tags,score,a})=>
+      (archive||!x.end||x.end>=today()) && (!region||s.region===region) && keys.every(k=>all.toLowerCase().includes(k)) &&
+      (archive||!ageOnly||!a.over) && (active==='Top picks'?score>=32:active==='All'||tags.includes(active)) &&
+      (archive||((prefs.gate!=='No GATE stated'||x.gate==='No GATE') && (prefs.gate!=='Hide GATE routes'||x.gate!=='GATE route'))));
     return found.sort((a,b)=>(sort==='Deadline'?(a.x.end||'9999').localeCompare(b.x.end||'9999'):sort==='Newest'?b.x.first.localeCompare(a.x.first):0)||b.score-a.score||a.x.org.localeCompare(b.x.org));
   }
   function badge() {
     const b=document.getElementById('jobCount');
     if(!data||!b)return;
     const n=data.items.map(rank).filter(r=>r.score>=32&&r.tags.includes('New')&&(!r.x.end||r.x.end>=today())&&!r.a.over&&(prefs.gate!=='No GATE stated'||r.x.gate==='No GATE')&&(prefs.gate!=='Hide GATE routes'||r.x.gate!=='GATE route')).length;
+    const dock=document.querySelector('#dock [data-go=jobs]');
+    if(dock){dock.dataset.new=n?'yes':'no';dock.setAttribute('aria-label','Jobs, '+n+' unread matches');}
     b.hidden=!n;b.textContent=n>99?'99+':n;b.title=n+' unread matches';
   }
   function paint() {
@@ -85,7 +117,7 @@ const Jobs = (() => {
       return `<article><div class="jorg">${fresh?'<i title="Unread"></i>':''}${html(x.org)} · ${html(s.region)}
        <button data-save="${html(x.url)}" aria-pressed="${keep}">${keep?'★ Saved':'☆ Save'}</button></div>
        <h3>${html(x.title)}</h3><div class="jtags">${[key||t.match(primary)?.[0]||t.match(related)?.[0],...tags.filter(v=>!['New','Saved'].includes(v)),x.gate==='Unknown'?'GATE unverified':x.gate].filter(Boolean).slice(0,6).map(v=>'<span>'+html(v)+'</span>').join('')}</div>
-       ${x.evidence||x.context?'<details><summary>Notice excerpt</summary>'+html(x.evidence||x.context)+'</details>':''}
+       ${evidence(x,r.match)}
        <small class="${a.over?'jwarn':''}">${html(a.label)}${old?' · Last seen '+fmt(x.seen):''}</small>
        <footer><span>${x.end?(x.context.includes('Walk-in interview')?'Interview ':'Closing date ')+fmt(x.end):'Verify dates'}</span>
        <a href="${link(x.url)}" target="_blank" rel="noopener noreferrer" data-notice>View notice ↗</a></footer></article>`;
@@ -103,6 +135,10 @@ const Jobs = (() => {
       <div class="jhealth"></div>
       <div id="jsettings" hidden>
         <label>Date of birth · stored only on this device<input type="date" id="jdob" max="${today()}" value="${html(prefs.dob)}"></label>
+        <label>Doctoral status<select id="jstage">${opts(['PhD in progress','Thesis submitted','PhD awarded','Other'],prefs.stage)}</select></label>
+        <label>Expected PhD award<input type="date" id="jaward" value="${html(prefs.award)}"></label>
+        <label>Degree fields · comma separated<input id="jfields" value="${html(prefs.fields??'ECE, electronics, computer science, CSE, diploma')}"></label>
+        <label>GATE status<select id="jexam">${opts(['Unspecified','No valid score','Valid score'],prefs.exam)}</select></label>
         <label>Priority keywords · comma separated<input id="jkeys" value="${html(prefs.keys)}"></label>
         <label>GATE<select id="jgate">${opts(['Prefer no GATE','Hide GATE routes','No GATE stated','Show all'],prefs.gate)}</select></label>
         <label><input type="checkbox" id="jage" ${ageOnly?'checked':''}> Hide above listed age limit</label>
@@ -114,9 +150,18 @@ const Jobs = (() => {
       <div class="jquick"></div><div class="jrows"></div><button id="jmore">Show more</button></section>`;
     const root=box(), at=q=>root.querySelector(q), reset=()=>{limit=24;paint();};
     const message=at('#jmessage');
-    const describe=()=>{message.textContent=read('alerts',false)?'Alerts on while the app is open.':'Alerts off. The Jobs badge works in every browser.';};
+    const describe=()=>{
+      if(native){
+        const on=native.alertsEnabled();
+        at('#jalerts').textContent=on?'Turn off alerts':'Enable alerts';
+        message.textContent=on?'Android background alerts on · keyword and GATE matches, plus saved deadlines at 7, 3 and 1 days.':'Android alerts off. Allow notifications to receive updates while closed.';
+        return;
+      }
+      message.textContent=read('alerts',false)?'Alerts on while the app is open.':'Alerts off. The Jobs badge works in every browser.';};
+    window.onJobPermission=describe;
     describe();
     at('#jalerts').onclick=async()=>{
+      if(native){saveJobs();native.toggleAlerts(!native.alertsEnabled());return;}
       if(read('alerts',false)){put('alerts',false);describe();return;}
       try{
         if(!('Notification' in window)||!navigator.serviceWorker?.controller)throw Error();
@@ -126,18 +171,25 @@ const Jobs = (() => {
     };
     at('#jsetup').onclick=()=>at('#jsettings').hidden=!at('#jsettings').hidden;
     at('#japply').onclick=()=>{
-      prefs={dob:at('#jdob').value,keys:at('#jkeys').value,gate:at('#jgate').value};
-      put('settings',prefs);ageOnly=at('#jage').checked;put('age',ageOnly);at('#jsettings').hidden=true;reset();badge();
+      prefs={stage:at('#jstage').value,award:at('#jaward').value,fields:at('#jfields').value,exam:at('#jexam').value,dob:at('#jdob').value,keys:at('#jkeys').value,gate:at('#jgate').value};
+      put('settings',prefs);saveJobs();ageOnly=at('#jage').checked;put('age',ageOnly);at('#jsettings').hidden=true;reset();badge();
     };
     at('.jsearch input').oninput=e=>{query=e.target.value;reset();};
     at('#jregion').onchange=e=>{region=e.target.value;reset();};
     at('#jsort').onchange=e=>{sort=e.target.value;reset();};
     at('#jmore').onclick=()=>{limit+=30;paint();};
     at('#jread').onclick=()=>{list().forEach(r=>seen.add(r.x.url));put('seen',[...seen].slice(-4000));paint();badge();};
+    root.onchange=e=>{
+      const url=e.target.dataset.track;
+      if(!url)return;
+      if(e.target.value==='Untracked')delete tracked[url];
+      else{tracked[url]=e.target.value;saved[url]=data.items.find(x=>x.url===url)||saved[url];}
+      saveJobs();paint();
+    };
     root.onclick=e=>{
       const b=e.target.closest('button,a');if(!b)return;
       if(b.dataset.kind){active=b.dataset.kind;reset();}
-      if(b.dataset.save){const u=b.dataset.save;if(saved[u])delete saved[u];else saved[u]=true;put('saved',saved);paint();}
+      if(b.dataset.save){const u=b.dataset.save;if(saved[u]){if(tracked[u]&&!confirm('Remove saved lead and application status?'))return;delete saved[u];delete tracked[u];}else saved[u]=data.items.find(x=>x.url===u);saveJobs();paint();}
       if(b.hasAttribute('data-notice')){seen.add(b.getAttribute('href'));put('seen',[...seen].slice(-4000));badge();setTimeout(paint,200);}
     };
     health();paint();
@@ -145,7 +197,7 @@ const Jobs = (() => {
   function health() {
     if(!box())return;
     const when=new Date(data.updated), n=data.sites.filter(s=>s.state==='Read').length;
-    box().querySelector('.jhealth').innerHTML=`<button data-kind="Sources">${n}/${data.sites.length} pages read ↗</button> · ${when.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${Date.now()-when>864e5?' · Stale feed':''}<br>Unread dots mark newly found leads. Verify eligibility and dates at source.`;
+    box().querySelector('.jhealth').innerHTML=`<button data-kind="Sources">${n}/${data.sites.length} pages read ↗</button> · ${when.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${Date.now()-when>864e5?' · Stale feed':''}<br>Verify eligibility in the notice.`;
   }
   let loading;
   function refresh() {
@@ -163,11 +215,13 @@ const Jobs = (() => {
       const matches=data.items.map(rank).filter(r=>r.score>=32&&!r.a.over&&(!r.x.end||r.x.end>=today())&&
         !seen.has(r.x.url)&&!previous.has(r.x.url)&&(prefs.gate!=='No GATE stated'||r.x.gate==='No GATE')&&
         (prefs.gate!=='Hide GATE routes'||r.x.gate!=='GATE route'));
-      if(previous.size&&matches.length&&read('alerts',false)&&window.Notification?.permission==='granted'){
+      if(!native&&previous.size&&matches.length&&read('alerts',false)&&window.Notification?.permission==='granted'){
         navigator.serviceWorker?.getRegistration().then(reg=>reg?.showNotification('PaperInShot Jobs',{
           body:matches.length+' new research and career matches',tag:'pis-jobs',data:{tab:'jobs'}
         })).catch(()=>{});
       }
+      for(const x of data.items)if(saved[x.url])saved[x.url]=x;
+      saveJobs();
       put('known',[...new Set([...previous,...data.items.map(x=>x.url)])].slice(-4000));
       if(document.body.classList.contains('jobs-mode')&&container){if(!box())show(container);else{health();paint();}}
     }).catch(()=>{
@@ -178,6 +232,7 @@ const Jobs = (() => {
     return loading;
   }
   function start(){
+    window.addEventListener('job-permission',()=>{if(box())window.onJobPermission?.();});
     ageOnly=read('age',false);refresh();
     setInterval(()=>{if(!document.hidden)refresh();},1800000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});

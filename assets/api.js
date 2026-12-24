@@ -840,7 +840,7 @@ RR.paperText = p => once('txt' + p.id, async () => {
   if (busy) RR.readState.set(p.id, 'busy'); else RR.cache.set(key, null);   // only remember a real "not available"
   return null;
 });
-const textOnly = (t, via, url) => { const ex = extras(t, false); return { ...RR.paperSections(t), conclusion: ex.conclusion, limitations: ex.limitations, tables: ex.tables, algos: ex.algos, via, url }; };
+const textOnly = (t, via, url) => { const ex = extras(t, false); return { evidenceText:t.slice(0,200000), ...RR.paperSections(t), conclusion: ex.conclusion, limitations: ex.limitations, tables: ex.tables, algos: ex.algos, via, url }; };
 
 RR.figures = p => once('figs' + p.id, async () => {
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
@@ -874,7 +874,7 @@ RR.figures = p => once('figs' + p.id, async () => {
   const ex = extras(got.isHtml ? got.raw : got.text, got.isHtml);
   const paras = got.text.split(/\n{2,}/).map(x => x.replace(/\s+/g, ' ').trim()).filter(x => x.length > 80 && !/^!\[|^[*_\W]*(figure|fig\.|table)\s*\d/i.test(x));
   const ctxOf = {}; figs.forEach(f => { const re = new RegExp(`(Fig(ure|\\.)?\\s*~?${f.n})(?!\\d)`, 'i'); const h = paras.find(x => re.test(x)); if (h) { const P = protect(h), sn = P.s.match(/[^.]*\bFig(?:ure|\.)?\s*~?\d[^.]*\./i); ctxOf[f.n] = RR.mdCut(P.back((sn ? sn[0] : P.s).trim()), 360); } });
-  const out = { id, html: got.html, via: /ar5iv/.test(got.html) ? 'ar5iv full text' : 'arXiv HTML full text', sec: RR.paperSections(got.text), figs, arch, results, teaser, ctxOf, ...ex, context: contextFor(got.text, arch.n),
+  const out = { id, evidenceText:got.text.slice(0,200000), html: got.html, via: /ar5iv/.test(got.html) ? 'ar5iv full text' : 'arXiv HTML full text', sec: RR.paperSections(got.text), figs, arch, results, teaser, ctxOf, ...ex, context: contextFor(got.text, arch.n),
     method: (got.text.match(/#+\s*\d*\.?\s*(?:Method|Methodology|Proposed[^\n]*|Approach)[^\n]*\n([\s\S]{200,3500})/i)?.[1] || '').replace(/\s+/g, ' ').slice(0, 3500) };
   RR.cache.set(key, out); return out;
 });

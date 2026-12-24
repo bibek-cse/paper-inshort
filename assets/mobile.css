@@ -1,0 +1,61 @@
+#dock{display:none}
+dialog:is(#proof,#explore){margin:auto;padding:0;border:1px solid var(--line);color:var(--ink);background:var(--panel);border-radius:22px;width:min(680px,96vw);max-height:92dvh}
+dialog::backdrop{background:#050711bc}
+dialog .sheet-card{max-width:none;overscroll-behavior:contain}
+dialog .sheet-head{position:sticky;top:-16px;z-index:1;background:var(--panel);padding:12px 0;gap:8px}
+dialog button,#proof label,#proof input[type=search]{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);padding:11px 14px;border-radius:12px}
+dialog button,#proof label{cursor:pointer;font-weight:650;font-size:14px}
+#proof .proofTools,.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;text-align:center}
+#proof label{position:relative}
+#proof input[type=file]{position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}
+#proof label:focus-within{outline:2px solid var(--ok)}
+#proof input[type=search]{width:100%}
+#proof .proofState,#proof article a,.fitNote{font-size:13px;color:var(--ok)}
+#proof article{margin-top:12px;background:var(--bg);border:1px solid var(--line);padding:14px;border-radius:15px}
+#proof p{line-height:1.55;overflow-wrap:anywhere;font-size:14px}
+#proof .proofTitle{font-size:17px;font-weight:650}
+#proofOpen{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+#jobsBoard details[open]{border-top:1px solid var(--line);padding-top:10px}
+#jobsBoard details summary{font-size:13px;color:var(--soft);font-weight:600}
+#jobsBoard details p{line-height:1.6}
+#jobsBoard details select{display:block;width:100%;margin:8px 0}
+#jobsBoard .fitNote:empty{display:none}
+#jobsBoard .jtags span{font-size:12px}
+@media(max-width:760px){
+  :root{--dockH:calc(64px + env(safe-area-inset-bottom,0px))}
+  #tabs{display:none}
+  #dock{position:fixed;inset:auto 0 0;z-index:24;height:var(--dockH);display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding:4px 4px env(safe-area-inset-bottom)}
+  #dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;color:var(--mute);font-size:11px;font-weight:650;border:none;position:relative;padding:0}
+  #dock button[aria-pressed=true]{color:var(--ink)}
+  #dock button[aria-pressed=true] svg{stroke:var(--accent)}
+  #dock button[data-new=yes]:after{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok);position:absolute;left:calc(50% + 10px);top:6px}
+  #dock svg{fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;width:22px;height:22px}
+  #feed{bottom:var(--dockH)}
+  #feed .reel:not(.concept-tile){height:calc(100dvh - var(--head-h) - var(--dockH))}
+  #deckDomain{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .deck-tools{flex:none;gap:3px}
+  .deck-tools .ask-btn{font-size:12px;padding:8px}
+  #jobsBoard{padding-bottom:18px}
+  #jobsBoard .jfilters button{padding:10px 14px}
+  #jobsBoard .jfilters{scrollbar-width:none}
+  #jobsBoard .jrows article{gap:9px}
+  #jobsBoard input,#jobsBoard select,#proof input[type=search]{font-size:16px}
+  dialog:is(#proof,#explore){margin:auto auto 0;width:100%;max-width:100%;border-radius:22px 22px 0 0}
+  .jobs-mode .top{min-height:calc(50px + env(safe-area-inset-top))}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.library{max-width:1100px;margin:auto;padding:15px;line-height:1.45}
+.library h2{margin:0 0 14px;letter-spacing:-.6px}
+.libRow,.libCompare,.libRows{display:flex;gap:10px;margin-bottom:10px;align-items:center}
+.library :is(button,textarea,input:not([type=checkbox]),select){max-width:100%;min-width:0;flex:1;font:inherit;font-size:14px;padding:10px 8px;border-radius:11px;border:1px solid var(--line);color:var(--ink);background:var(--panel2)}
+.library button:disabled{opacity:.5}
+.library .libLink{font-size:16px;font-weight:650;text-align:left;background:transparent;border:none;padding:0}
+.library input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok);flex:none}
+.libRows,.libCompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}
+.library article{background:var(--panel);border-radius:16px;padding:15px;border:1px solid var(--line);overflow-wrap:anywhere}
+.library details>*:not(summary){width:100%;margin-top:10px}
+.library textarea{min-height:130px;resize:vertical}
+.library summary,.library a{color:var(--ok);cursor:pointer;font-size:14px}
+.library details{margin-top:12px}
+.library small{color:var(--mute)}
+.library .libCompare article{border-color:var(--ok);font-size:14px}

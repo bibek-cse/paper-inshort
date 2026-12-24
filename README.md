@@ -122,3 +122,29 @@ This repository is public so the app can be hosted. It is **not** open source.
 Copying, re-hosting or redistributing the code, design or logo without written permission is not allowed. See [LICENSE](LICENSE).
 
 </div>
+
+## Research workspace and opportunity feed
+
+- Open **Library** after starring a paper. Group items by project, record notes,
+  select two to four papers for comparison, or export draft BibTeX and Markdown
+  notes in a browser. Review bibliographic metadata before submitting.
+- Choose **Evidence** on a paper. Open an accessible PDF or select a local
+  text PDF (30 MB, first 150 pages). The reader works on this device. It finds
+  original passages by topic, with page links when the PDF is available.
+  Local documents are independent of the open paper and never sent to the AI
+  selection service. Check their identity. Scanned paper images need external
+  OCR. Public-paper AI selection uses the configured provider only on request.
+- **Jobs → My filters** stores field keywords, dates, degree stage and GATE
+  preferences locally. Choose **Evidence & application status** for source
+  excerpts and a personal tracker. Extraction and ranking can be wrong.
+  Unknown requirements must be checked in the official advertisement.
+  The scanner checks public listings twice daily. Linked PDF extraction is
+  capped at 20 pages with English OCR for low-text pages among the first three.
+  Source failures retain previous notices for up to three days.
+- Browser alerts require the app to be open. Android 1.1 supports opt-in
+  periodic keyword matches and saved-deadline reminders. See android-app/README.md.
+  Profile dates stay on the device. Backups may contain saved job information
+  and research notes. Browser data clearing can remove personal data.
+- PDF.js 5.4.624 is vendored under assets/vendor/pdfjs with its Apache-2.0
+  license. Run scripts/test_app.py with Playwright Chromium and scripts/test_jobs.py
+  with the dependencies listed in .github/workflows/app-checks.yml.

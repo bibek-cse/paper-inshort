@@ -171,7 +171,7 @@ async function sync(force = false, background = false) {
   S.lastSync = Date.now();
   refreshStatus(all.length > 0);
   if (background) { if (fresh && !S.deck) { S.pendingNew = fresh; showNewPill(); } }
-  else if (!S.deck && !['foryou', 'paper', 'concept', 'jobs'].includes(S.tab)) render();
+  else if (!S.deck && !['foryou', 'paper', 'concept', 'jobs', 'saved'].includes(S.tab)) render();
   all.forEach(p => S.seen.add(p.id));
   try { localStorage.setItem('rr_seen', JSON.stringify([...S.seen].slice(-4000))); } catch (e) {}
   } finally { syncing = false; }
@@ -396,8 +396,9 @@ function card(it, why) {
 }
 function render() {
   const feed = $('#feed'); const grid = S.tab === 'concept' && ['papers', 'ideas'].includes(LN.area);
-  feed.classList.toggle('nosnap', ['jobs', 'deadline', 'sota', 'venue'].includes(S.tab) || grid);
+  feed.classList.toggle('nosnap', ['jobs', 'saved', 'deadline', 'sota', 'venue'].includes(S.tab) || grid);
   feed.classList.toggle('concept-grid', grid);
+  if (S.tab === 'saved') return PaperLibrary(feed, list(), openDeck);
   if (S.tab === 'jobs') return Jobs.show(feed);
   if (S.tab === 'deadline') return renderDeadlines();
   if (S.tab === 'sota') return renderSota();
@@ -519,6 +520,7 @@ function openDeck(it, push = true) {
   dk.related.forEach(x => { S.extra[x.id] = x; });
   dk.loading = it.type === 'paper' && !cached; dk.hi = 0; RR.setFocus(it.id);
   S.deck = dk;
+  $('#proofOpen').hidden=it.type!=='paper';
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
   const d = it.learn ? { label: LN.label(it), grad: LN.grad(it) } : D[it.domain] || D.cv;
   $('#deckDomain').textContent = it.learn ? d.label : `${KIND[it.type] || ''} · ${d.label}`;
@@ -755,7 +757,7 @@ function build() {
   }
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
 }
-function closeDeck(pop = true) { $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
+function closeDeck(pop = true) { $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
 function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; S.deck.hi = Math.max(S.deck.hi || 0, j); show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
 const flow = a => a?.length ? `<div class="flow flow-horizontal">${a.map((f, k) => (k ? '<div class="arrow" aria-hidden="true">→</div>' : '') + `<div class="flow-stage">${rich(f)}</div>`).join('')}</div>` : '';
@@ -770,8 +772,8 @@ function figHTML(fig, label) {
 function readState(dk) {
   const f = dk.fig, t = dk.text, nT = f?.tables?.length || 0, nA = f?.algos?.length || 0;
   if (f === undefined || (f === null && t === undefined)) return `<p class="readst wait"><span class="spin">📖 Opening the full paper…</span> figures, tables & sections load into the slides</p>`;
-  if (f) return `<p class="readst ok">📖 Read the full paper (${esc(f.via || 'arXiv')}) · ${f.figs.length} figure${f.figs.length === 1 ? '' : 's'}${nT ? ` · ${nT} table${nT === 1 ? '' : 's'}` : ''}${nA ? ` · ${nA} algorithm${nA === 1 ? '' : 's'}` : ''}${f.sec?.contrib?.length ? ' · contributions' : ''}${f.sec?.lit?.length ? ' · lit review' : ''}</p>`;
-  if (t) return `<p class="readst mid">📄 Read the open PDF (text only — figure images need arXiv HTML)${t.contrib?.length ? ' · contributions' : ''}${t.lit?.length ? ' · lit review' : ''}</p>`;
+  if (f) return `<p class="readst ok">📖 Extracted paper content (${esc(f.via || 'arXiv')}) · ${f.figs.length} figure${f.figs.length === 1 ? '' : 's'}${nT ? ` · ${nT} table${nT === 1 ? '' : 's'}` : ''}${nA ? ` · ${nA} algorithm${nA === 1 ? '' : 's'}` : ''}${f.sec?.contrib?.length ? ' · contributions' : ''}${f.sec?.lit?.length ? ' · lit review' : ''}</p>`;
+  if (t) return `<p class="readst mid">📄 Extracted text (text only — figure images need arXiv HTML)${t.contrib?.length ? ' · contributions' : ''}${t.lit?.length ? ' · lit review' : ''}</p>`;
   if (dk.loading) return `<p class="readst wait"><span class="spin">📄 Trying the open PDF…</span></p>`;
   if (dk.busy) return `<p class="readst mid">⏳ The free paper services are busy right now, so the full text and figures couldn’t load. <button class="mini-btn" data-retry>Try again</button>${RR.settings.jinaKey ? '' : '<br>A free Jina key in ⚙ avoids most of these limits.'}</p>`;
   return `<p class="readst no">🔒 Full text isn’t openly readable — slides use abstract + metadata. Open the source on campus Wi-Fi for the PDF.</p>`;
@@ -1270,7 +1272,12 @@ function onSettingsClick(e) {
 }
 
 // ---------------------------------------------------------------- wiring
-function setTab(t) { if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); if (t === 'concept') LN.shuffle(); renderChips(); render(); if (t === 'concept') freshConcepts(); }
+function setTab(t) {
+  if(t==='saved')S.domain=null;
+  const dest=['foryou','saved','jobs'].includes(t)?t:'discover';
+  document.querySelectorAll('#dock button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.go===dest)));
+  if(location.hash==='#jobs'&&t!=='jobs')history.replaceState({},'',location.pathname+location.search);
+ if (t === 'idea') t = 'concept'; S.tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); if (b.dataset.tab === t) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }); if (t === 'concept') LN.shuffle(); renderChips(); render(); if (t === 'concept') freshConcepts(); }
 // New papers, articles and videos for the Concepts tab, without moving the slide being read
 async function freshConcepts(force) {
   const n = await LN.refresh(force); if (S.tab !== 'concept') return;
@@ -1289,6 +1296,20 @@ function renderChips() {
   $('#domainChips').innerHTML = `<button class="chip ${!S.domain ? 'on' : ''}" data-dom="">All</button>` + Object.entries(D).map(([k, d]) => `<button class="chip ${S.domain === k ? 'on' : ''}" data-dom="${k}">${esc(d.label)}</button>`).join('');
 }
 function wire() {
+  const explore=$('#explore');
+  function navigate(e) {
+    const target=e.target.closest('button');
+    if(!target)return;
+    const go=target.dataset.go;
+    if(explore.open)explore.close();
+    if(go==='profile')$('#btnSettings').click();
+    else if(go==='discover')explore.showModal();
+    else if(go==='search')openSearch();
+    else if(go)setTab(go);
+  }
+  $('#dock').onclick=navigate;explore.onclick=navigate;
+  $('#proofOpen').onclick=()=>{if(S.deck)PaperEvidence.open(S.deck);};
+
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });
   const tb = $('#tabs'), endCheck = () => tb.classList.toggle('end', tb.scrollLeft + tb.clientWidth >= tb.scrollWidth - 4);
   tb.addEventListener('scroll', endCheck, { passive: true }); endCheck();
@@ -1351,6 +1372,7 @@ function wire() {
   st.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
   st.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && !e.target.closest('.thumbs,.tbl,.ptable,.algo')) step(dx < 0 ? 1 : -1); }, { passive: true });
   document.addEventListener('keydown', e => {
+    if(document.querySelector('dialog[open]'))return;
     if (!$('#zoom').classList.contains('hidden')) { if (e.key === 'Escape') $('#zoom').classList.add('hidden'); else if (e.key === 'ArrowRight') lbStep(1); else if (e.key === 'ArrowLeft') lbStep(-1); else if (e.key === '+') lbZoom(LB.zoom + 1); else if (e.key === '-') lbZoom(LB.zoom - 1); return; }
     if (!S.deck) return; if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') closeDeck();
   });
