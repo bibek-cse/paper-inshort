@@ -637,7 +637,7 @@ async function enrich(it, dk) {
     const before = dk.slides.length, cur = slideKey(dk.slides[dk.i]);
     build();
     const now = slideKey(dk.slides[dk.i]);
-    if (now !== cur || /^(cover|loading|arch|related)$/.test(now)) show(); else paintProgress();
+    if (now !== cur || /^(cover|loading|arch|related|stats)$/.test(now)) show(); else paintProgress();
     if (dk.slides.length >= before + 3 && dk.i > 0) toast(`+${dk.slides.length - before} slides from the full paper`);
   };
   RR.readState.delete(it.id);
@@ -715,6 +715,7 @@ function build() {
       const q = dk.story.slides.findIndex(x => x.type === 'quiz');   // keep the same quiz (and answer order) while slides load
       if (q >= 0) { if (dk.quiz) dk.story.slides[q] = dk.quiz; else dk.quiz = dk.story.slides[q]; } }
     body = window.PaperAgents?.prepare(dk, dk.story.slides) || dk.story.slides;
+    body = Reader.sections(dk,body);
   } else {
     body = [...(sum.slides || []), ...(it.learn ? [] : foundationalConceptSlides(it))].map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
     if (isPaper && !body.some(s => s.arch)) body.unshift({ arch: true, icon: '🏗️', title: 'Architecture', points: [] });
@@ -762,7 +763,7 @@ function build() {
   }
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
 }
-function closeDeck(pop = true) { window.PaperAgents?.close(); $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
+function closeDeck(pop = true) { window.PaperAgents?.close(); $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); delete $('#deckStage').dataset.i; S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
 function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; S.deck.hi = Math.max(S.deck.hi || 0, j); show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
 const flow = a => MethodView.render(a);
@@ -776,12 +777,12 @@ function figHTML(fig, label) {
 }
 function readState(dk) {
   const f = dk.fig, t = dk.text, nT = f?.tables?.length || 0, nA = f?.algos?.length || 0;
-  if (f === undefined || (f === null && t === undefined)) return `<p class="readst wait"><span class="spin">📖 Opening the full paper…</span> figures, tables & sections load into the slides</p>`;
+  if (f === undefined || (f === null && t === undefined)) return `<p class="readst wait"><span class="spin">Loading original figures and tables…</span></p>`;
   if (f) return `<p class="readst ok">📖 Extracted paper content (${esc(f.via || 'arXiv')}) · ${f.figs.length} figure${f.figs.length === 1 ? '' : 's'}${nT ? ` · ${nT} table${nT === 1 ? '' : 's'}` : ''}${nA ? ` · ${nA} algorithm${nA === 1 ? '' : 's'}` : ''}${f.sec?.contrib?.length ? ' · contributions' : ''}${f.sec?.lit?.length ? ' · lit review' : ''}</p>`;
   if (t) return `<p class="readst mid">📄 Extracted text (text only — figure images need arXiv HTML)${t.contrib?.length ? ' · contributions' : ''}${t.lit?.length ? ' · lit review' : ''}</p>`;
   if (dk.loading) return `<p class="readst wait"><span class="spin">📄 Trying the open PDF…</span></p>`;
-  if (dk.busy) return `<p class="readst mid">⏳ The free paper services are busy right now, so the full text and figures couldn’t load. <button class="mini-btn" data-retry>Try again</button>${RR.settings.jinaKey ? '' : '<br>A free Jina key in ⚙ avoids most of these limits.'}</p>`;
-  return `<p class="readst no">🔒 Full text isn’t openly readable — slides use abstract + metadata. Open the source on campus Wi-Fi for the PDF.</p>`;
+  if (dk.busy) return '<p class="readst mid">Full text is unavailable right now. <button class="mini-btn" data-retry>Retry</button></p>';
+  return `<p class="readst no">🔒 Full text unavailable here. Check the source for the complete paper.</p>`;
 }
 const srcOfText = dk => dk.fig?.html || dk.text?.url || RR.sourceOf(dk.it).url;
 function slideHTML(s, i, n) {
@@ -854,7 +855,7 @@ function slideHTML(s, i, n) {
     <p class="hint small">The authors’ own contribution list · ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')}</p></div>`;
   if (s.type === 'findings') return `<div class="slide">${head}<div class="probs">${s.points.map(x => `<div class="prob res">${rich(x)}</div>`).join('')}</div>
     <p class="hint small">Sentences from the experiments section</p></div>`;
-  if (s.type === 'stats') return `<div class="slide">${head}
+  if (s.type === 'stats') return `<div class="slide">${head}${s.text?'<p>'+rich(s.text)+'</p>':''}
     ${s.stats?.length ? `<div class="stats">${s.stats.map(x => `<div class="stat"><b>${esc(x.v)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>` : ''}${ul(s.points)}</div>`;
   if (s.type === 'chips') return `<div class="slide">${head}<div class="dchips">${s.chips.map(c => `<span>${esc(c)}</span>`).join('')}</div><p class="hint">${esc(s.note || '')}</p></div>`;
   if (s.type === 'eli5') return `<div class="slide eli5">${head}<div class="bubble">${rich(s.text)}</div></div>`;
@@ -932,6 +933,7 @@ function paintProgress() {   // progress bar + counter only: the slide itself st
   const dk = S.deck, n = dk.slides.length, num = $('#deckStage .num');
   $('#deckProgress').innerHTML = dk.slides.map((_, k) => `<i class="${k <= dk.i ? 'done' : ''}"></i>`).join('');
   $('#deckCount').textContent = `${dk.i + 1} / ${n}${dk.loading ? '+' : ''}`;
+  Reader.progress(dk);
   if (num?.firstChild) num.firstChild.textContent = `${dk.i + 1} / ${n}`;
   // fetch the next slides' images ahead, so each one is ready when you swipe
   dk.slides.slice(dk.i + 1, dk.i + 4).filter(x => x.type === 'figfull').forEach(x => (x.fig.srcs || [x.fig.src]).forEach(u => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = dk.crops[u] || u; }));
@@ -942,6 +944,10 @@ function show() {
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
   if (window.PaperAgents && dk.it.type==='paper' && sl) PaperAgents.action(sl, slides[i]);
+  if(sl){
+    Reader.decorate(sl,dk);
+    if(same)sl.scrollTop=prev;
+  }
   st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => {
     const wrap=im.closest('.figimgs,.ffwrap');im.remove();
     if(!wrap||!wrap.isConnected||wrap.querySelector('img'))return;
@@ -960,6 +966,7 @@ function show() {
 function onStageClick(e) {
   const dk = S.deck; if (!dk) return;
   if(e.target.closest('[data-scholar]') && window.PaperAgents) return PaperAgents.open(dk,e.target.closest('[data-scholar]').dataset.scholar);
+  if(e.target.closest('details,.bookEq,.readNote'))return;
   if(e.target.closest('[data-proof]'))return PaperEvidence.open(dk);
   if(e.target.closest('.methodMap,.methodExtra,.methodNote'))return;
   const vb = e.target.closest('[data-venue]'); if (vb) return showVenue(vb.dataset.venue);
@@ -974,6 +981,7 @@ function onStageClick(e) {
   const op = e.target.closest('[data-opt]'); if (op) { if (dk.quizPick == null) { dk.quizPick = +op.dataset.opt; show(); } return; }
   if (e.target.closest('[data-copy]')) { navigator.clipboard?.writeText($('#bib').textContent); return toast('Citation copied'); }
   if (e.target.closest('a,button,ul,ol,.flow,figure,.explain,.thumbs,.cite-box,.quiz,.terms,.versus,.ptable,.abs,.rels,.ffwrap,.ff-cap')) return;
+  if(window.getSelection()?.toString())return;
   const r = e.currentTarget.getBoundingClientRect(); step(e.clientX - r.left < r.width * 0.3 ? -1 : 1);
 }
 /* Full-screen figure viewer: swipe / arrows between ALL figures of the paper, double-tap or +/- to zoom */
@@ -1240,7 +1248,12 @@ function renderSettings() {
   const opt = (k, v, l) => `<button class="seg ${s[k] == v ? 'on' : ''}" data-set="${k}" data-val="${v}">${l}</button>`;
   const fld = (k, ph, type = 'text') => `<input class="field" data-field="${k}" type="${type}" placeholder="${esc(ph)}" value="${esc(s[k])}" autocomplete="off" spellcheck="false">`;
   $('#settingsBody').innerHTML = `
-    <div class="sheet-head"><h3>Customise</h3><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <div class="sheet-head"><h3>Profile settings</h3><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <h4>Reader version</h4>
+    <div class="versions" role="group" aria-label="Reader version">
+      <button type="button" class="tryScholar" data-version="2" aria-pressed="${!!window.PaperAgents}">V2 · Scholar<small>Evidence &amp; equations</small></button>
+      <button type="button" id="stable" data-version="1" aria-pressed="${!window.PaperAgents}">V1 · Classic<small>Standard reader</small></button>
+    </div>
     ${S.installEvt ? '<button class="install-btn" id="installBtn">⤓ Install PaperInShot on this device</button>' : `<p class="hint small">${/iphone|ipad/i.test(navigator.userAgent) ? 'To install: Safari → Share → “Add to Home Screen”.' : 'To install: browser menu → “Install app” / “Add to Home screen”.'}</p>`}
     ${storageHTML()}
     <h4>Theme</h4><div class="segs">${opt('theme', 'midnight', '🌙 Midnight')}${opt('theme', 'paper', '📜 Paper')}${opt('theme', 'neon', '⚡ Neon')}${opt('theme', 'ocean', '🌊 Ocean')}</div>
@@ -1271,6 +1284,13 @@ function renderSettings() {
 function onSettingsClick(e) {
   const s = RR.settings, t = e.target;
   if (t.closest('[data-close]') || t === $('#settingsSheet')) return $('#settingsSheet').classList.add('hidden');
+  const choice=t.closest('[data-version]');
+  if(choice){
+    const version=choice.dataset.version;
+    try{localStorage.setItem('pis.reader',version);}catch{}
+    if(choice.getAttribute('aria-pressed')!=='true')location.replace((version==='2'?'./v2.html':'./')+location.hash);
+    return;
+  }
   if (t.id === 'installBtn') { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; renderSettings(); }); return; }
   const dsk = t.closest('[data-disk]'); if (dsk) return onDisk(dsk.dataset.disk);
   const set = t.closest('[data-set]');
@@ -1396,6 +1416,10 @@ function wire() {
   $('#deckShare').addEventListener('click', () => { if (S.deck) share(S.deck.it); });
   $('#askSheet').addEventListener('click', onAskClick);
   $('#venueSheet').addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.classList.add('hidden'); }); $('#deckPrev').addEventListener('click', () => step(-1)); $('#deckNext').addEventListener('click', () => step(1));
+  $('#chapters').onclick=e=>{
+    const b=e.target.closest('[data-index]');
+    if(b && S.deck) step(Number(b.dataset.index)-S.deck.i);
+  };
   const st = $('#deckStage'); let x0 = null, y0 = null;
   st.addEventListener('click', onStageClick);
   st.addEventListener('touchstart', e => { if(e.target.closest('.bookEq')){ x0=null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -1503,5 +1527,11 @@ async function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
   }
 }
-init();
+let preferred;
+try{preferred=localStorage.getItem('pis.reader');}catch{}
+if(preferred==='2'&&!window.PaperAgents&&!location.pathname.endsWith('v2.html')){
+  location.replace('./v2.html'+location.search+location.hash);
+}else if(preferred==='1'&&window.PaperAgents&&new URLSearchParams(location.search).get('source')==='pwa'){
+  location.replace('./'+location.hash);
+}else init();
 })();

@@ -8,6 +8,7 @@ def check(browser,origin):
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
     page.goto(origin+'/')
+    page.click('[data-go=profile]')
     page.click('.tryScholar')
     page.wait_for_load_state('load');assert page.evaluate('!!window.BookMath')
     page.evaluate(r"""()=>{
@@ -27,8 +28,11 @@ def check(browser,origin):
     expect(page.locator('#scholar .bookBlock math')).to_have_count(1)
     assert page.locator('#scholar section').evaluate('e=>e.scrollWidth<=e.clientWidth')
     page.keyboard.press('Escape')
+    page.click('[data-go=profile]')
     page.click('#stable')
-    expect(page.locator('.tryScholar')).to_be_visible()
+    page.wait_for_url(origin+'/')
+    page.click('[data-go=profile]')
+    expect(page.locator('#stable')).to_have_attribute('aria-pressed','true')
     assert not errors,errors
     print('Book math, local fonts, Scholar equations and version switching passed')
 

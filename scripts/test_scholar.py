@@ -64,7 +64,9 @@ def check(browser,origin):
     expect(panel).not_to_contain_text('Send to Gemini')
     page.keyboard.press('Escape')
     page.click('#deckClose')
+    page.click('#btnSettings')
     page.click('#stable')
+    page.wait_for_url(origin+'/')
     expect(page.locator('#scholar')).to_have_count(0)
     assert not errors,errors
     print('V2 navigation, figures, results, omission checks, model fallback and v1 return passed')

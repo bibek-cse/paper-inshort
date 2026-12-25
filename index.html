@@ -22,11 +22,12 @@
 <link rel="stylesheet" href="assets/jobs.css?v=20261224r">
 <link rel="stylesheet" href="assets/mobile.css?v=20261224r">
 <link rel="stylesheet" href="assets/design.css?v=20261224r">
-<style>@media(max-width:480px){.top #btnInstall{display:none}.brand{font-size:16px}.tryScholar{white-space:nowrap}}</style>
+<style>@media(max-width:480px){.top #btnInstall{display:none}.brand{font-size:16px}}</style>
+<link rel="stylesheet" href="assets/reader.css?v=story1">
 </head>
 <body data-section="foryou">
 <header class="top">
-  <div class="brand"><img src="assets/icons/icon-96.png" class="brandlogo" alt="" width="28" height="28">Paper<b>InShot</b><a class="tryScholar" href="./v2.html" style="font:600 12px var(--sans);color:var(--focus);padding:6px 9px;background:var(--tint);border-radius:10px;letter-spacing:0">Try v2</a></div>
+  <div class="brand"><img src="assets/icons/icon-96.png" class="brandlogo" alt="" width="28" height="28">Paper<b>InShot</b></div>
   <div class="status" id="status"><i class="dot"></i><span id="statusText">connecting…</span></div>
   <div class="top-actions">
     <button class="inst-btn hidden" id="btnInstall" aria-label="Install the app">⤓ Install</button>
@@ -60,10 +61,11 @@
     <span id="deckDomain" class="pill"></span>
     <span class="deck-tools"><button class="ask-btn" id="proofOpen">Evidence</button><button class="icon-btn" id="deckShare" aria-label="Share this paper"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V3m-5 5 5-5 5 5M4 13v8h16v-8"/></svg></button><button class="ask-btn" id="deckAsk" aria-label="Ask AI about this paper">✦ Ask AI</button><button class="icon-btn" id="deckClose" aria-label="Close">✕</button></span>
   </div>
+  <nav id="chapters" aria-label="Slide sections"></nav>
   <div class="deck-stage" id="deckStage"></div>
   <div class="deck-nav">
     <button id="deckPrev" aria-label="Previous slide">‹</button>
-    <span id="deckCount"></span>
+    <div class="readingPosition"><span id="deckCount"></span><span id="upcoming"></span></div>
     <button id="deckNext" aria-label="Next slide">›</button>
   </div>
 </section>
@@ -117,6 +119,7 @@
 <script src="assets/library.js?v=20261224r"></script>
 <script src="assets/evidence.js?v=20261224r"></script>
 <script src="assets/method.js?v=20261224r"></script>
-<script src="assets/app.js?v=20261224r"></script>
+<script src="assets/reader.js?v=story1"></script>
+<script src="assets/app.js?v=story1"></script>
 </body>
 </html>
