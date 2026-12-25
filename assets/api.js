@@ -692,7 +692,7 @@ function mdText(el, base) {   // element text with its links preserved as [text]
   const c = el.cloneNode(true);
   c.querySelectorAll('a[href]').forEach(a => { let u = ''; try { u = new URL(a.getAttribute('href'), base).href; } catch (e) {} const tx = a.textContent.replace(/\s+/g, ' ').trim();
     a.replaceWith(c.ownerDocument.createTextNode(u && tx && /^https?:/.test(u) ? `[${tx}](${u})` : tx)); });
-  c.querySelectorAll('math').forEach(m => m.replaceWith(c.ownerDocument.createTextNode(m.getAttribute('alttext') || m.textContent)));
+  c.querySelectorAll('math').forEach(m => m.replaceWith(c.ownerDocument.createTextNode(window.BookMath && m.getAttribute('alttext') ? (m.getAttribute('display')==='block'?'$$':'$')+m.getAttribute('alttext')+(m.getAttribute('display')==='block'?'$$':'$') : m.getAttribute('alttext') || m.textContent)));
   return c.textContent.replace(/\s+/g, ' ').trim();
 }
 /* arXiv pages name images either "x1.png" or "2505.04616v1/x1.png" (already with the paper folder): never add the folder twice. */
@@ -825,7 +825,7 @@ RR.paperSections = text => {
 };
 /* No arXiv HTML? Read the open-access PDF as text (sections only — PDFs don't give us figure images). */
 RR.paperText = p => once('txt' + p.id, async () => {
-  const key = 'sec3:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = (window.BookMath?'mathsec1:':'sec3:') + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const ax = p.arxiv || (await RR.ensureArxiv(p).catch(() => ''));
   const pdfs = [...new Set([RR.safeUrl(p.pdf || ''), ax ? 'https://arxiv.org/pdf/' + ax : ''].filter(Boolean))];
   if (!pdfs.length) return null;
@@ -844,7 +844,7 @@ const textOnly = (t, via, url) => { const ex = extras(t, false); return { eviden
 
 RR.figures = p => once('figs' + p.id, async () => {
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
-  const key = 'fig11:' + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = (window.BookMath?'mathfig1:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
   const AX = 'https://arxiv.org/html/' + id, A5 = 'https://ar5iv.labs.arxiv.org/html/' + id;
   const viaReader = url => () => queued(() => RR.text('https://r.jina.ai/' + url, h, 30000), p.id).then(t => ({ figs: parseMarkdown(t), text: t, html: url }));
@@ -861,7 +861,7 @@ RR.figures = p => once('figs' + p.id, async () => {
     catch (e) { if (!isMiss(e)) busy = true; }
   }
   if (!got) {
-    if (textual) { RR.cache.set('sec3:' + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
+    if (textual) { RR.cache.set((window.BookMath?'mathsec1:':'sec3:') + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
     else if (busy) RR.readState.set(p.id, 'busy');                   // blocked / rate-limited: try again next time
     else RR.cache.set(key, null);
     return null;

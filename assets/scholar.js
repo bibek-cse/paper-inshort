@@ -163,7 +163,17 @@ window.PaperAgents = (() => {
     if(!used.size)section('Available text',dk.sc.rows);
     body.append(button('Check for missing evidence →',()=>render('Review')));
   }
+  function equations(dk){
+    const sources=dk.sc.rows.filter(r=>/\$\$|\\\[|\\begin\{(?:align|equation)|\$[^$]*[=^_\\][^$]*\$/.test(r.text));
+    if(!sources.length)return;
+    const details=make('details');
+    details.append(make('summary','Equations in context · '+sources.length));
+    for(const r of sources.slice(0,20))quote(r,details);
+    if(sources.length>20)details.append(make('p','First 20 passages shown. See the original for the rest.'));
+    body.append(details);
+  }
   function method(dk){
+    equations(dk);
     const g=dk.fig?.arch;
     if(dk.pages){
       for(const p of dk.pages){

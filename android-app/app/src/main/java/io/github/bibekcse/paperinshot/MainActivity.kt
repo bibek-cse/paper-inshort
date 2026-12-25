@@ -171,6 +171,10 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith(site)) return
+                when (Uri.parse(url).path) {
+                    "/paper-inshort/", "/paper-inshort/index.html" -> prefs.edit().putBoolean("classic", true).apply()
+                    "/paper-inshort/v2.html" -> prefs.edit().putBoolean("classic", false).apply()
+                }
                 view.evaluateJavascript("""(function(){const b=document.getElementById("downloadAndroid");if(b)b.remove();})()""", null)
                 if (!restored) {
                     restored = true
@@ -202,7 +206,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         try { connectivity.registerDefaultNetworkCallback(networkCallback) } catch (_: Exception) { }
-        web.loadUrl(if(intent.getBooleanExtra("jobs",false)) site+"#jobs" else site)
+        val entry = if (prefs.getBoolean("classic", false)) site else site + "v2.html"
+        web.loadUrl(if (intent.getBooleanExtra("jobs",false)) entry + "#jobs" else entry)
     }
     override fun onResume() {
         super.onResume()

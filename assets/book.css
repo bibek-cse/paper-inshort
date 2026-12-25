@@ -1,0 +1,9 @@
+/* Keep math baseline, spacing and stretchy delimiters independent of card typography. */
+.bookEq{color:inherit;font:normal 1em/1.5 Georgia,serif;letter-spacing:normal;text-transform:none;overflow-wrap:normal;word-break:normal}
+.bookEq .katex{font-size:1.09em}
+.bookEq:not(.bookBlock){display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle;scrollbar-width:thin}
+.bookBlock{display:block;box-sizing:border-box;max-width:100%;min-width:0;width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;padding:16px 12px;margin:15px auto;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:clamp(16px,4.3vw,20px)}
+.bookBlock .katex-display{width:max-content;min-width:100%;margin:0}
+.bookBlock .katex-display>.katex{text-align:center}
+#scholar .bookEq .katex,#deckStage .bookEq .katex{font-weight:normal;letter-spacing:normal}
+#deckStage .slide:has(.bookBlock){touch-action:pan-y pan-x}

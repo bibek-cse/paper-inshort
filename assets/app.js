@@ -39,8 +39,10 @@ const A = (u, txt, cls = '') => safe(u || '') ? `<a class="${cls}" href="${href(
 /* Paper text → safe HTML: "[Pinto et al., 2024](url)" becomes a clean hyperlink, "work([…](…))" gets its space back,
    leftover markdown/LaTeX noise is removed, and truncation never cuts through a link. */
 function rich(t, max = Infinity) {
-  t = RR.smooth(RR.normLinks(t).replace(/(\w)\(\[/g, '$1 ([')).replace(/\\(textbf|textit|emph|mathrm|mathbf)\{([^}]*)\}/g, '$2');
-  const re = /\[([^\]]{1,200})\]\((https?:[^)\s]+)\)/g, clean = x => RR.tex(x, true).replace(/\*\*|__|\$/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/\s{2,}/g, ' ');
+  const normalize = t => RR.smooth(RR.normLinks(t).replace(/(\w)\(\[/g, '$1 ([')).replace(/\\(textbf|textit|emph|mathrm|mathbf)\{([^}]*)\}/g, '$2');
+  t = window.BookMath ? BookMath.preserve(t,normalize) : normalize(t);
+  const re = /\[([^\]]{1,200})\]\((https?:[^)\s]+)\)/g, strip = x => RR.tex(x, true).replace(/\*\*|__|\$/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/\s{2,}/g, ' ');
+  const clean = x => window.BookMath ? BookMath.preserve(x,strip) : strip(x);
   let out = '', vis = 0, last = 0, done = false, m;
   const bare = x => {   // leftover bare URLs, e.g. "(https://arxiv.org/html/…#bib.bib11)" → a short "[ref]" link instead of the raw address
     let h = '', i = 0; const R = /\(?\s*(https?:\/\/[^\s()<>]+[^\s()<>.,;:])\s*\)?/g; let m;
@@ -513,7 +515,7 @@ function openDeck(it, push = true) {
   if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-deck:' : 'deck-v7:') + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-book1:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
@@ -696,7 +698,7 @@ async function enrich(it, dk) {
   await aiP;
   if (S.deck !== dk) return;
   if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
-  try { RR.cache.set((window.PaperAgents ? 'scholar-deck:' : 'deck-v7:') + it.id, {
+  try { RR.cache.set((window.PaperAgents ? 'scholar-book1:' : 'deck-v7:') + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
@@ -1396,7 +1398,7 @@ function wire() {
   $('#venueSheet').addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.classList.add('hidden'); }); $('#deckPrev').addEventListener('click', () => step(-1)); $('#deckNext').addEventListener('click', () => step(1));
   const st = $('#deckStage'); let x0 = null, y0 = null;
   st.addEventListener('click', onStageClick);
-  st.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  st.addEventListener('touchstart', e => { if(e.target.closest('.bookEq')){ x0=null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
   st.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && !e.target.closest('.thumbs,.tbl,.ptable,.algo')) step(dx < 0 ? 1 : -1); }, { passive: true });
   document.addEventListener('keydown', e => {
     if(document.querySelector('dialog[open]'))return;
