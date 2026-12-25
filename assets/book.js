@@ -119,6 +119,7 @@ window.BookMath=(()=>{
     text(s.slice(start));
     if(!made.length)return;
     node.replaceWith(fragment);
+    for(const el of made)if(!el.classList.contains('bookBlock')&&el.dataset.tex?.length>24&&el.scrollWidth>el.clientWidth+3)el.classList.add('wide');
     for(const el of made)try{explain(el);}catch(e){console.warn('Equation note skipped',e);}
   }
 
@@ -345,7 +346,7 @@ window.BookMath=(()=>{
   ];
   const AREA='#deckStage,#scholar,#proof';
   function explain(el){
-    if(!el.classList.contains('bookEq')||!el.closest(AREA)||el.closest('button,summary,h1,h2,h3,h4,figcaption,.ff-cap,table,.quiz,.cover-venue,.algo'))return;
+    if(!el.classList.contains('bookEq')||!el.closest(AREA)||el.closest('.eqRaw,button,summary,h1,h2,h3,h4,figcaption,.ff-cap,table,.quiz,.cover-venue,.algo'))return;
     let math=el.querySelector('math');if(!math)return;
     math=joinNames(math.cloneNode(true));
     const display=el.classList.contains('bookBlock'),all=kids(math),rel=all.findIndex(n=>/^[=≤≥≈<>∝≔]$/.test(txt(n)));
@@ -422,5 +423,8 @@ window.BookMath=(()=>{
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch,{once:true});
     else watch();
   }
-  return {preserve,lessons,cut,flat,about,define,canonText};
+  /* true when the text holds a real equation, not only a symbol such as "x" or "n = 32" */
+  const equation=s=>[...String(s||'').matchAll(pattern)].some(m=>{const t=inside(m[0]).replace(/\\tag\{[^}]*\}/g,'').replace(/[_^]\{[^{}]*\}/g,'');
+    const k=t.search(/=|\\(?:leq?|geq?|approx|propto|coloneqq)(?![a-z])/);return k>0&&/[A-Za-z]/.test(t.slice(k+1).replace(/^\\[a-z]+/,'').replace(/\\(?:times|cdot|%|text|mathrm)/g,''));});
+  return {equation,preserve,lessons,cut,flat,about,define,canonText};
 })();

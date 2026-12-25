@@ -61,6 +61,13 @@ def check(browser,origin,shots=None):
     assert page.evaluate("()=>RR.mdCut('Some words before $x^{w}=(V,A)$ and after',22)").count('$')%2==0
     assert page.evaluate("()=>RR.mdPlain('Let $x^{w}=(V,A)$')")=='Let xʷ=(V,A)'
 
+    # arXiv HTML: pieces of a displayed equation are joined, table cells keep their braces
+    html='''<p class="ltx_para">The loss is <table class="ltx_equationgroup"><tr><td><math alttext="\\displaystyle L(x)"><mi>L</mi></math></td><td><math alttext="\\displaystyle=\\sum_{i}x_{i}^{2}"><mo>=</mo></math></td><td><span class="ltx_tag ltx_tag_equation">(4)</span></td></tr></table></p>'''
+    joined=page.evaluate("h=>{const d=new DOMParser().parseFromString(h,'text/html');RR.mathSource(d);return d.body.textContent.replace(/\\s+/g,' ')}",html)
+    assert '$$L(x) =\\sum_{i}x_{i}^{2}\\tag{4}$$' in joined,joined
+    assert page.evaluate("s=>RR.texPlain(s)",r'$m\in\{0,1\}^{n_{\text{bits}}}$')=='m∈{0,1}^(n_bits)',page.evaluate("s=>RR.texPlain(s)",r'$m\in\{0,1\}^{n_{\text{bits}}}$')
+    assert page.evaluate("()=>[BookMath.equation('for $n=32$'),BookMath.equation('a $x_{i}$'),BookMath.equation('$y=f(x)$')]")==[False,False,True]
+
     # 3. a paper, end to end
     page.evaluate("""()=>{location.hash='#/r/arxiv-2411.07231'}""")
     deck=page.locator('#deckStage')

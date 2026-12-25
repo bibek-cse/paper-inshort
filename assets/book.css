@@ -8,7 +8,10 @@
 #scholar .bookEq .katex,#deckStage .bookEq .katex{font-weight:normal;letter-spacing:normal}
 #deckStage .slide:has(.bookBlock){touch-action:pan-y pan-x}
 
-.bookEq:not(.bookBlock){overflow-y:hidden;padding-block:2px}
+.bookEq:not(.bookBlock):not(.wide){overflow:visible}
+.bookEq.wide{overflow-y:hidden;padding-block:3px}
+.bookEq,.eqEasy>.eqBig{scrollbar-width:none}
+.bookEq::-webkit-scrollbar,.eqBig::-webkit-scrollbar{display:none}
 .eqPlain{font-family:Georgia,serif;font-style:italic}
 /* The same formula in everyday words */
 #deckStage .slide .eqEasy,#scholar .eqEasy,#proof .eqEasy{display:block;margin:12px 0 2px;padding:13px 14px;border-radius:14px;border:1px solid var(--ring,var(--line));background:var(--tint,var(--panel2));color:var(--ink);font:450 15px/1.55 var(--sans);letter-spacing:normal;text-transform:none;text-align:start;overflow-wrap:break-word}

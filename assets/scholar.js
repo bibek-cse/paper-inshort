@@ -140,7 +140,7 @@ window.PaperAgents = (() => {
   }
   function quote(r,box=body){
     const item=make('article');
-    item.append(make('small',r.src+'  ·  E'+r.id),make('p',r.text));
+    item.append(make('small',r.src+'  ·  E'+r.id),make('p',r.text.replace(/\[([^\]]{1,200})\]\(https?:[^)\s]+\)/g,'$1').replace(/\(\(([^()]*)\)\)/g,'($1)'),/ row \d/.test(r.src)?'eqRaw':''));
     box.append(item);
   }
   function section(name,rows,count=2){
@@ -164,7 +164,7 @@ window.PaperAgents = (() => {
     body.append(button('Check for missing evidence →',()=>render('Review')));
   }
   function equations(dk){
-    const sources=dk.sc.rows.filter(r=>/\$\$|\\\[|\\begin\{(?:align|equation)|\$[^$]*[=^_\\][^$]*\$/.test(r.text));
+    const sources=dk.sc.rows.filter(r=>!r.src.startsWith('Table')&&(window.BookMath?BookMath.equation(r.text):/\$\$|\\\[/.test(r.text)));
     if(!sources.length)return;
     const details=make('details');
     details.append(make('summary','Equations in plain words · '+sources.length));

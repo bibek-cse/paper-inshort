@@ -52,13 +52,14 @@ RR.tex = (str, keepEdges) => {
     .replace(/\\mathcal\s*\{([A-Z])\}/g, (_, c) => SCRIPT[c] || c).replace(/\\mathbb\s*\{([A-Z])\}/g, (_, c) => BB[c] || c)
     .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => (a.length > 2 ? '(' + a + ')' : a) + '/' + (b.length > 2 ? '(' + b + ')' : b))
     .replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => '√' + (a.length > 1 ? '(' + a + ')' : a));
-  t = t.replace(/\\(?:cite[pt]?|citep|citet|ref|eqref|label|footnote|url)\s*\{[^{}]*\}/g, '').replace(/\\(left|right|big|Big|bigg|Bigg)(?![A-Za-z])\s*/g, '').replace(/\\([{}%&#_$])/g, '$1').replace(/\\[,;:!]|\\ /g, ' ').replace(/\\quad|\\qquad/g, '  ')
+  t = t.replace(/([_^])\{([^{}]*)\}(?=[^{}]*\})/g, (_, c, v) => c + v);
+  t = t.replace(/\\(?:cite[pt]?|citep|citet|ref|eqref|label|footnote|url)\s*\{[^{}]*\}/g, '').replace(/\\(left|right|big|Big|bigg|Bigg)(?![A-Za-z])\s*/g, '').replace(/\\\{/g, '\uE000').replace(/\\\}/g, '\uE001').replace(/\\([%&#_$])/g, '$1').replace(/\\[,;:!]|\\ /g, ' ').replace(/\\quad|\\qquad/g, '  ')
     .replace(/\\([A-Za-z]+)(?![A-Za-z])/g, (m, n) => n in TEX_SYM ? TEX_SYM[n] + (/^[a-z]{2,}$/.test(TEX_SYM[n]) ? ' ' : '') : '')
     .replace(/(?<![A-Za-z][A-Za-z])\^\{([^{}]{1,12})\}|(?<![A-Za-z][A-Za-z])\^([A-Za-z0-9+\-*′])/g, (m, a, b) => { const v = a ?? b; return (v.length <= 3 && mapAll(v, SUP)) || (v.length === 1 ? '^' + v : '^(' + v + ')'); })
     .replace(/(?<![A-Za-z][A-Za-z])_\{([^{}]{1,16})\}|(?<![A-Za-z0-9][A-Za-z0-9])_([A-Za-z0-9])(?![A-Za-z0-9])/g, (m, a, b) => { const v = a ?? b; return (v.length <= 3 && mapAll(v, SUB)) || '_' + v; })
     .replace(/\$\$?/g, '').replace(/[{}]/g, '').replace(/([.A-Za-z])~(?=[\dA-Z])/g, '$1 ').replace(/ {2,}/g, ' ')
     .replace(/\s*([ΣΠ∫])\s*/g, ' $1').replace(/([^\d\s])×\s*/g, '$1 × ').replace(/(\d)\s*×(?:\s+(?=\d))?/g, '$1×').replace(/\s+([,.;:%])/g, '$1');
-  t = t.replace(/\u0002(\d+)\u0002/g, (_, i) => keep[+i]);
+  t = t.replace(/\uE000/g, '{').replace(/\uE001/g, '}').replace(/\u0002(\d+)\u0002/g, (_, i) => keep[+i]);
   return keepEdges ? t : t.trim();
 };
 
@@ -693,11 +694,24 @@ function parseMarkdown(md) {
 }
 /* <math> carries the same formula several times (symbols, words, LaTeX). Keep only its LaTeX, or the page text reads "xw=(V,A)x^{w}=(V,A)". */
 function mathSource(root) {
+  // arXiv prints a displayed equation as a table row with several pieces and its number: put the pieces back together
+  if (window.BookMath) root.querySelectorAll('table.ltx_equation, table.ltx_equationgroup, table.ltx_eqn_table').forEach(tb => {
+    if (tb.parentElement?.closest('table.ltx_equation, table.ltx_equationgroup')) return;
+    const eqs = [];
+    tb.querySelectorAll('tr').forEach(tr => {
+      const tex = [...tr.querySelectorAll('math')].map(m => (m.getAttribute('alttext') || '').replace(/^\\displaystyle\s*/, '')).join(' ').trim(), no = (tr.querySelector('.ltx_tag_equation, .ltx_tag_equationgroup')?.textContent.match(/[\w.]+/) || [])[0] || '';
+      if (!tex) return;
+      const last = eqs[eqs.length - 1];
+      if (last && /^(?:[=+\-<>]|\\(?:leq?|geq?|approx|quad|times|cdot))/.test(tex)) { last.tex += ' ' + tex; last.no = last.no || no; } else eqs.push({ tex, no });
+    });
+    if (eqs.length) tb.replaceWith((root.ownerDocument || root).createTextNode(eqs.map(e => ' $$' + e.tex + (e.no ? '\\tag{' + e.no + '}' : '') + '$$ ').join('')));
+  });
   root.querySelectorAll('math').forEach(m => {
     const tex = m.getAttribute('alttext') || m.querySelector('annotation[encoding="application/x-tex"]')?.textContent, d = m.getAttribute('display') === 'block' ? '$$' : '$';
     m.replaceWith(root.ownerDocument ? root.ownerDocument.createTextNode(!tex ? m.textContent : window.BookMath ? d + tex.trim() + d : tex) : root.createTextNode(!tex ? m.textContent : window.BookMath ? d + tex.trim() + d : tex));
   });
 }
+RR.mathSource = mathSource;
 function mdText(el, base) {   // element text with its links preserved as [text](absolute-url)
   const c = el.cloneNode(true);
   c.querySelectorAll('a[href]').forEach(a => { let u = ''; try { u = new URL(a.getAttribute('href'), base).href; } catch (e) {} const tx = a.textContent.replace(/\s+/g, ' ').trim();
@@ -836,7 +850,7 @@ RR.paperSections = text => {
 };
 /* No arXiv HTML? Read the open-access PDF as text (sections only — PDFs don't give us figure images). */
 RR.paperText = p => once('txt' + p.id, async () => {
-  const key = (window.BookMath?'mathsec2:':'sec3:') + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = (window.BookMath?'mathsec3:':'sec3:') + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const ax = p.arxiv || (await RR.ensureArxiv(p).catch(() => ''));
   const pdfs = [...new Set([RR.safeUrl(p.pdf || ''), ax ? 'https://arxiv.org/pdf/' + ax : ''].filter(Boolean))];
   if (!pdfs.length) return null;
@@ -855,7 +869,7 @@ const textOnly = (t, via, url) => { const ex = extras(t, false); return { eviden
 
 RR.figures = p => once('figs' + p.id, async () => {
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
-  const key = (window.BookMath?'mathfig2:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = (window.BookMath?'mathfig3:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
   const AX = 'https://arxiv.org/html/' + id, A5 = 'https://ar5iv.labs.arxiv.org/html/' + id;
   const viaReader = url => () => queued(() => RR.text('https://r.jina.ai/' + url, h, 30000), p.id).then(t => ({ figs: parseMarkdown(t), text: t, html: url }));
@@ -872,7 +886,7 @@ RR.figures = p => once('figs' + p.id, async () => {
     catch (e) { if (!isMiss(e)) busy = true; }
   }
   if (!got) {
-    if (textual) { RR.cache.set((window.BookMath?'mathsec2:':'sec3:') + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
+    if (textual) { RR.cache.set((window.BookMath?'mathsec3:':'sec3:') + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
     else if (busy) RR.readState.set(p.id, 'busy');                   // blocked / rate-limited: try again next time
     else RR.cache.set(key, null);
     return null;
