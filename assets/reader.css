@@ -129,3 +129,8 @@
 }
 @keyframes readerIn{from{opacity:.35;transform:translate3d(var(--travel,22px),0,0) scale(.99)}to{opacity:1;transform:none}}
 @keyframes readerLift{from{opacity:0;transform:translate3d(0,7px,0)}to{opacity:1;transform:none}}
+.paperFile{display:flex;gap:7px;flex-wrap:wrap;padding:12px;border-radius:14px;background:var(--bg);border:1px solid var(--line);align-items:center}
+.paperFile [role=status]{flex:1 0 100%;font:550 13px/1.5 var(--sans);color:var(--soft);overflow-wrap:anywhere}
+.paperFile button,.paperFile a,.library .paperFile button{background:var(--tint);border:1px solid var(--ring);border-radius:10px;color:var(--focus);text-decoration:none;padding:10px;font:650 13px var(--sans);min-height:40px;display:inline-flex;align-items:center}
+.library .libRow button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.library .paperFile{margin-top:10px}

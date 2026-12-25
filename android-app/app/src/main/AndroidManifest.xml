@@ -7,6 +7,7 @@
         android:icon="@drawable/paperinshot_icon"
         android:roundIcon="@drawable/paperinshot_icon"
         android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+        <provider android:name=".PaperProvider" android:authorities="${applicationId}.papers" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

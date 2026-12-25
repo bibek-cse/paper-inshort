@@ -77,7 +77,7 @@ const tierBadge = p => {
   return `<span class="tier t-${p.tier.replace('*', 's')}"${p.venueShort && p.tier !== 'Pre' ? ` data-venue="${esc(p.venueShort)}" role="button" title="About this venue"` : ''}>${esc(l)}</span>`;
 };
 const access = p => p.type !== 'paper' ? '' : (p.oa || p.arxiv) ? '<span class="acc oa">open</span>'
-  : RR.campus.on ? '<span class="acc campus">🎓 campus access</span>' : '<span class="acc lock">🔒 subscription</span>';
+  : RR.campus.on ? '<span class="acc campus">Check campus access</span>' : '<span class="acc lock">Access may be required</span>';
 
 function applyTheme() {
   const s = RR.settings, h = document.documentElement; h.dataset.theme = s.theme;
@@ -116,7 +116,7 @@ async function loadDomain(d, force) {
   }
   return S.byDomain[d];
 }
-let syncing = false;
+let syncing = false, campusReady = Promise.resolve();
 async function sync(force = false, background = false) {
   if (syncing) return;
   if (!navigator.onLine) { status('network unavailable · showing saved papers', 'off'); return; }
@@ -124,7 +124,7 @@ async function sync(force = false, background = false) {
   try {
   if (!background) status('checking network…', 'busy');
   // Campus lookup is not required for paper fetching.
-  RR.detectCampus().catch(() => {});
+  campusReady=RR.detectCampus().catch(() => {});
   if (!background) status(RR.campus.on ? 'campus mode · fetching more papers…' : 'fetching live papers…', 'busy');
   const want = S.domain ? [S.domain] : FEED_DOMAINS;
   // Bounded concurrency prevents browser/API saturation. Each completed domain
@@ -135,7 +135,7 @@ async function sync(force = false, background = false) {
     status(`${RR.campus.on ? '🎓 campus · ' : ''}${count} papers · loading ${succeeded + failed}/${want.length}…`, 'busy');
     if (S.deck || !['foryou', 'paper'].includes(S.tab)) return;
     const now = Date.now();
-    if (!final && now - lastPaint < 300) return;
+    if (!final && now - lastPaint < 650) return;
     lastPaint = now;
     const feed = $('#feed'), oldScroll = feed.scrollTop;
     const firstId = feed.querySelector('.reel[data-id]')?.dataset.id;
@@ -145,7 +145,11 @@ async function sync(force = false, background = false) {
     if (oldScroll > 80 && firstId && S.view.some(o => (o.x || o).id === firstId)) {
       const shownIds = new Set([...feed.querySelectorAll('.reel[data-id]')].map(n => n.dataset.id));
       const additions = S.view.filter(o => !shownIds.has((o.x || o).id));
-      S.view = [...S.view.filter(o => shownIds.has((o.x || o).id)), ...additions];
+      const byId=new Map(S.view.map(o=>[(o.x||o).id,o]));
+      if([...shownIds].every(id=>byId.has(id))){
+        S.view=[...[...shownIds].map(id=>byId.get(id)), ...additions];
+        return;
+      }
     }
     feed.innerHTML = '';
     S.shown = 0;
@@ -333,7 +337,7 @@ function list() {
     case 'paper': { const ps = (S.domain ? S.byDomain[S.domain] || [] : allPapers()).filter(inD); return rotateDiscovery((ps.length ? ps : S.classics.filter(inD)).slice().sort(discoveryCompare)); }
     case 'idea': return [...S.ideas, ...S.seedIdeas].filter(inD);
     case 'concept': return LN.area === 'papers' ? S.paperConcepts || [] : LN.area === 'ideas' ? [...S.ideas, ...S.seedIdeas] : LN.list(S.profile);
-    case 'saved': return [...Object.values(S.profile.saved), ...RR.disk.list().filter(x => !S.profile.saved[x.id])].filter(inD);
+    case 'saved': return [...new Map([...PaperPDF.list(), ...RR.disk.list(), ...Object.values(S.profile.saved)].map(x=>[x.id,x])).values()].filter(inD);
     default: {
       // For You is exclusively a paper discovery feed.
       // Ideas and educational concepts belong only in the Concepts tab.
@@ -381,7 +385,7 @@ function card(it, why) {
   return `<section class="reel" data-id="${esc(it.id)}"><article class="card">
     ${heroHTML(it)}
     <div class="body" data-open>
-      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}${RR.disk.has(it.id) ? '<span class="cites" title="Saved for offline reading">💾 offline</span>' : ''}${it.web ? '<span class="cites" title="Found by web search">🌐 web</span>' : ''}</div>
+      <div class="badges">${tierBadge(it)}${access(it)}${it.cites ? `<span class="cites">↗ ${it.cites} cites</span>` : ''}${it.isNew ? '<span class="isnew">NEW</span>' : it.fresh ? '<span class="cites">just published</span>' : ''}${it.classic ? '<span class="cites">classic</span>' : ''}${it.upvotes ? `<span class="cites" title="Hugging Face upvotes">🔥 ${it.upvotes}</span>` : ''}${PaperPDF.has(it) ? '<span class="cites">PDF saved</span>' : RR.disk.has(it.id) ? '<span class="cites">Reading notes</span>' : ''}${it.web ? '<span class="cites" title="Found by web search">🌐 web</span>' : ''}</div>
       <h2>${esc(it.title)}</h2>
       <p class="inshort">${esc(it.inshort || RR.quickSummary(it).inshort)}</p>
       ${why ? `<div class="reasons">● because you follow “${esc(why)}”</div>` : ''}
@@ -511,7 +515,11 @@ async function deadlineBanner() {
 }
 
 // ---------------------------------------------------------------- deck
+function releaseFiles(){
+  S.deck?.fileUrls?.forEach(u=>URL.revokeObjectURL(u));
+}
 function openDeck(it, push = true) {
+  releaseFiles();
   if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
@@ -535,6 +543,13 @@ function openDeck(it, push = true) {
   // the background as full text, figures and AI results become available.
   build();
   show();
+  if(it.type==='paper'){
+    // Let fast swipes pass without initiating publisher downloads.
+    setTimeout(async()=>{
+      await campusReady;
+      if(S.deck===dk)PaperPDF.visit(it);
+    },1000);
+  }
   if (dk.loading) openSaved(it, dk);
   else if (cached && !RR.disk.index[it.id]) RR.disk.save({ ...cached, it }).catch(() => {});
   else if (cached) RR.disk.get(it.id).then(r => r && useFiles(r, dk)).catch(() => {});
@@ -610,7 +625,10 @@ async function enrichConceptFigures(it, dk) {
   } catch (e) {}
 }
 async function useFiles(rec, dk) {   // figures from the SD-card folder instead of the internet
-  const files = await RR.disk.figures(rec); if (S.deck !== dk || !Object.keys(files).length) return;
+  const files = await RR.disk.figures(rec);
+  if(S.deck!==dk){Object.values(files).forEach(u=>URL.revokeObjectURL(u));return;}
+  if(!Object.keys(files).length)return;
+  dk.fileUrls=Object.values(files);
   Object.assign(dk.crops, files); if (dk.slides[dk.i]?.type === 'figfull' || dk.slides[dk.i]?.gallery) show();
 }
 async function openSaved(it, dk) {   // a paper opened before comes from the phone / SD card, also without internet
@@ -621,11 +639,19 @@ async function openSaved(it, dk) {   // a paper opened before comes from the pho
   if (!it.abstract && rec.it.abstract) it.abstract = rec.it.abstract;
   build(); show(); useFiles(rec, dk);
 }
-async function keepOffline(it) {   // ☆ also downloads the full paper
-  const fig = await RR.figures(it).catch(() => null), text = fig ? null : await RR.paperText(it).catch(() => null);
-  if (!it.pdf) it.pdf = (await RR.s2(it).catch(() => null))?.pdf || '';
-  const e = await RR.disk.save({ it, sum: RR.quickSummary(it), fig, text }, true);
-  toast(e.slug ? `Saved to “${RR.disk.name}”${e.pdf ? ' with its PDF' : ''}` : 'Saved on this phone');
+async function keepOffline(it) {
+  await RR.disk.ready;
+  const task=RR.disk.save({it,sum:RR.quickSummary(it)});
+  if(!PaperPDF.canSave(it)&&navigator.onLine){
+    const source=await RR.s2(it).catch(()=>null);
+    if(source?.pdf&&source.doi&&source.doi.toLowerCase()===it.doi?.toLowerCase())it.pdf=source.pdf;
+  }
+  PaperPDF.queue(it,'save');
+  await task;
+  toast('Saved to Library. Check the PDF status there.');
+  const fig=await RR.figures(it).catch(()=>null);
+  const text=fig?null:await RR.paperText(it).catch(()=>null);
+  if(fig||text)await RR.disk.save({it,sum:RR.quickSummary(it),fig,text});
 }
 const slideKey = x => !x ? '' : x.cover ? 'cover' : x.gallery ? 'gallery' : x.src ? 'src' : x.type === 'figfull' ? 'fig' + x.fig?.n
   : x.type === 'table' ? 'tab' + x.table.n : x.type === 'algo' ? 'alg' + x.algo.n : x.arch ? 'arch' : x.type || x.title || '';
@@ -677,12 +703,17 @@ async function enrich(it, dk) {
     if (!fig) return;
     // Cropping is optional and must not delay slide availability.
     const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 16))];
-    urls.forEach(async u => {
+    if(navigator.connection?.saveData)return;
+    async function cropNext(){
+      while(urls.length&&S.deck===dk){
+      const u=urls.shift();
       try {
         const crop = await RR.cropFigure(u);
         if (S.deck === dk) dk.crops[u] = crop;
       } catch (e) { /* Original figure remains usable. */ }
-    });
+      }
+    }
+    cropNext();cropNext();
   });
   const aiP = !window.PaperAgents && RR.hasLLM() && !it.slides && it.abstract
     ? figP.then(fig => RR.aiSummary(it, fig?.method || '')).then(sum => {
@@ -763,7 +794,7 @@ function build() {
   }
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
 }
-function closeDeck(pop = true) { window.PaperAgents?.close(); $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); delete $('#deckStage').dataset.i; S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
+function closeDeck(pop = true) { releaseFiles(); window.PaperAgents?.close(); $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); delete $('#deckStage').dataset.i; S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
 function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; S.deck.hi = Math.max(S.deck.hi || 0, j); show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
 const flow = a => MethodView.render(a);
@@ -936,7 +967,7 @@ function paintProgress() {   // progress bar + counter only: the slide itself st
   Reader.progress(dk);
   if (num?.firstChild) num.firstChild.textContent = `${dk.i + 1} / ${n}`;
   // fetch the next slides' images ahead, so each one is ready when you swipe
-  dk.slides.slice(dk.i + 1, dk.i + 4).filter(x => x.type === 'figfull').forEach(x => (x.fig.srcs || [x.fig.src]).forEach(u => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = dk.crops[u] || u; }));
+  if(!navigator.connection?.saveData)dk.slides.slice(dk.i + 1, dk.i + 3).filter(x => x.type === 'figfull').forEach(x => (x.fig.srcs || [x.fig.src]).forEach(u => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = dk.crops[u] || u; }));
 }
 function show() {
   const dk = S.deck; if (!dk || !dk.ready) return;
@@ -947,6 +978,7 @@ function show() {
   if (window.PaperAgents && dk.it.type==='paper' && sl) PaperAgents.action(sl, slides[i]);
   if(sl){
     Reader.decorate(sl,dk);
+    if(slides[i].cover||slides[i].src)PaperPDF.mount(sl,dk.it);
     if(same)sl.scrollTop=prev;
   }
   st.querySelectorAll('.ffwrap,.figimgs').forEach(Reader.fitPanels);
@@ -973,7 +1005,7 @@ function show() {
 function onStageClick(e) {
   const dk = S.deck; if (!dk) return;
   if(e.target.closest('[data-scholar]') && window.PaperAgents) return PaperAgents.open(dk,e.target.closest('[data-scholar]').dataset.scholar);
-  if(e.target.closest('details,.bookEq,.readNote'))return;
+  if(e.target.closest('details,.bookEq,.readNote,.paperFile'))return;
   if(e.target.closest('[data-proof]'))return PaperEvidence.open(dk);
   if(e.target.closest('.methodMap,.methodExtra,.methodNote'))return;
   const vb = e.target.closest('[data-venue]'); if (vb) return showVenue(vb.dataset.venue);
@@ -1225,14 +1257,14 @@ function onSearchClick(e) {
 function storageHTML() {
   const k = RR.disk, c = k.counts();
   if (window.PaperInShotNative) return '';
-  const st = k.state === 'on' ? `✓ Saving to <b>“${esc(k.name)}”</b> · ${c.folder} of ${c.all} paper${c.all === 1 ? '' : 's'} there` : k.state === 'ask' ? `✓ ${c.all} paper${c.all === 1 ? '' : 's'} saved inside the app, readable offline. ${c.all - c.folder ? `<b>${c.all - c.folder}</b> not yet on the card (“${esc(k.name)}”).` : `All are also on the card (“${esc(k.name)}”).`}` : `${c.all} paper${c.all === 1 ? '' : 's'} saved inside the app.`;
-  return `<div id="storageBox"><h4>💾 Offline papers &amp; SD card</h4><p class="hint">${st}${k.error ? `<br>⚠️ ${esc(k.error)}` : ''}</p>${!k.supported ? '<p class="hint small">This browser can’t write to a folder. Use Chrome 132 or newer on Android to save to the SD card. Papers are still kept inside the app.</p>'
-    : `<div class="row2">${k.state === 'ask' ? '<button class="install-btn" data-disk="reconnect">📁 Copy to SD card</button>' : ''}<button class="${k.state === 'none' ? 'install-btn' : 'ghost'}" data-disk="choose">${k.state === 'none' ? '📁 Choose SD card folder' : 'Change folder'}</button>${k.state !== 'none' ? '<button class="ghost" data-disk="forget">Stop saving there</button>' : ''}</div>`}${k.state === 'ask' ? '<p class="hint small">Android asks for permission each time you copy, never while you read.</p>' : ''}${c.all ? '<button class="ghost" data-disk="clear">Delete offline papers</button>' : ''}</div>`;
+  const st = c.all+' reading notes in the app'+(k.state==='on'?' · '+c.folder+' in '+esc(k.name):k.state==='ask'?' · reconnect '+esc(k.name):'');
+  return `<div id="storageBox"><h4>Reading notes &amp; folder</h4><p class="hint">${st}${k.error ? `<br>⚠️ ${esc(k.error)}` : ''}</p>${!k.supported ? '<p class="hint small">Folder selection unavailable. PDFs and notes use browser storage.</p>'
+    : `<div class="row2">${k.state === 'ask' ? '<button class="install-btn" data-disk="reconnect">📁 Copy to SD card</button>' : ''}<button class="${k.state === 'none' ? 'install-btn' : 'ghost'}" data-disk="choose">${k.state === 'none' ? '📁 Choose SD card folder' : 'Change folder'}</button>${k.state !== 'none' ? '<button class="ghost" data-disk="forget">Stop saving there</button>' : ''}</div>`}${k.state === 'ask' ? '<p class="hint small">Android asks for permission each time you copy, never while you read.</p>' : ''}${c.all ? '<button class="ghost" data-disk="clear">Delete cached reading notes</button>' : ''}</div>`;
 }
 async function onDisk(act) {
   const k = RR.disk;
   try {
-    if (act === 'clear') { if (confirm('Delete all offline papers, including the ones in your folder? Your stars stay.')) { await k.clear(); toast('Offline papers deleted'); } return; }
+    if (act === 'clear') { if (confirm('Delete cached reading notes, figures and legacy paper folders? Your stars and separately archived PDFs stay.')) { await k.clear(); toast('Reading cache cleared'); } return; }
     if (act === 'forget') { await k.forget(); return toast('Stopped. Files already in the folder stay there.'); }
     if (act === 'reconnect') await k.reconnect(); else await k.choose();
     if (k.state === 'on') { $('#diskSheet').classList.add('hidden'); toast(`Papers now save to “${k.name}”`); }
@@ -1263,6 +1295,7 @@ function renderSettings() {
       <button type="button" id="stable" data-version="1" aria-pressed="${!window.PaperAgents}">V1 · Classic<small>Standard reader</small></button>
     </div>
     ${S.installEvt ? '<button class="install-btn" id="installBtn">⤓ Install PaperInShot on this device</button>' : `<p class="hint small">${/iphone|ipad/i.test(navigator.userAgent) ? 'To install: Safari → Share → “Add to Home Screen”.' : 'To install: browser menu → “Install app” / “Add to Home screen”.'}</p>`}
+    ${PaperPDF.settings()}
     ${storageHTML()}
     <h4>Theme</h4><div class="segs">${opt('theme', 'midnight', '🌙 Midnight')}${opt('theme', 'paper', '📜 Paper')}${opt('theme', 'neon', '⚡ Neon')}${opt('theme', 'ocean', '🌊 Ocean')}</div>
     <h4>Accent</h4><div class="swatches">${['', '#ff5a5f', '#7c5cff', '#00c2a8', '#ff9f1c', '#3a86ff', '#e63946'].map(c => `<button data-accent="${c}" class="sw ${s.accent === c ? 'on' : ''}" data-c="${c}" aria-label="accent ${c || 'default'}"></button>`).join('')}</div>
@@ -1321,7 +1354,7 @@ function onSettingsClick(e) {
     }
     // get the newest web version: drop the offline copy + cached paper data, then reload
     toast('Updating to the latest version…'); RR.cache.clear();
-    Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.filter(k => k !== 'pis-figs').map(k => caches.delete(k))))])
+    Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.filter(k => /^rr-v[0-9]+$/.test(k)).map(k => caches.delete(k))))])
       .catch(() => {}).finally(() => location.reload());
   }
   if (t.id === 'resetProfile' && confirm('Clear likes, saves and interests?')) { localStorage.removeItem(PKEY); S.profile = load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }); renderSettings(); render(); }
@@ -1470,18 +1503,30 @@ function wire() {
   });
   window.addEventListener('appinstalled', () => { bi.classList.add('hidden'); askDisk(); });
   $('#diskSheet').addEventListener('click', e => { const d = e.target.closest('[data-disk]'); if (d) return onDisk(d.dataset.disk); if (e.target.closest('[data-close]')) { localStorage.setItem('rr_disk_asked', '1'); e.currentTarget.classList.add('hidden'); toast('You can choose a folder any time in ⚙'); } });
-  RR.disk.onchange = () => { const back = RR.disk.restoredProfile; if (back) { RR.disk.restoredProfile = null; mergeProfile(back); } const box = $('#storageBox'); if (box) box.outerHTML = storageHTML(); if (S.tab === 'saved' && !S.deck) render(); };
+  RR.disk.onchange = () => { const back = RR.disk.restoredProfile; if (back) { RR.disk.restoredProfile = null; mergeProfile(back); } const box = $('#storageBox'); if (box) box.outerHTML = storageHTML(); if (S.tab === 'saved' && !S.deck && !document.querySelector('.library')) render(); };
   RR.disk.onchange();
+  PaperPDF.ready.then(()=>{if(S.tab==='saved'&&!S.deck)render();});
   RR.disk.ready.then(() => {
     if (installed()) askDisk();
     // Android Chrome forgets folder access when the app closes. Never ask for it here: papers are kept inside the app,
     // and the permission is only requested when the user taps "Copy to SD card" in settings.
   });
   window.PaperInShotRefresh = () => {
-    if (document.visibilityState === 'visible' && navigator.onLine) sync(true, true);
+    if (document.visibilityState !== 'visible'||!navigator.onLine)return;
+    if(!S.lastSync||Date.now()-S.lastSync>180000)sync(false,true);
   };
   let fitTimer; window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => LN.refit($('#feed')), 200); });
-  window.addEventListener('online', () => { window.PaperInShotRefresh(); freshConcepts(true); });
+  let networkTimer;
+  window.addEventListener('online', () => {
+    clearTimeout(networkTimer);
+    networkTimer=setTimeout(async()=>{
+      sessionStorage.removeItem('rr_net');
+      await (campusReady=RR.detectCampus().catch(()=>{}));
+      window.PaperInShotRefresh();
+      if(S.deck?.it.type==='paper')PaperPDF.visit(S.deck.it);
+      freshConcepts(false);
+    },1200);
+  });
   window.addEventListener('offline', () => status('network unavailable · showing saved papers', 'off'));
   const fit = () => document.documentElement.style.setProperty('--head-h', $('.top').offsetHeight + 'px');
   window.addEventListener('resize', fit); if ('ResizeObserver' in window) new ResizeObserver(fit).observe($('.top')); fit();

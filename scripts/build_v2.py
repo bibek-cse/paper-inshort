@@ -10,9 +10,9 @@ p = p.replace('<script src="assets/learn.js', '''<script src="assets/vendor/kate
 <script src="assets/book.js?v=book1"></script>
 <script src="assets/learn.js''')
 p = p.replace('</head>', '<link rel="stylesheet" href="assets/scholar.css?v=2">\n</head>')
-p = p.replace('<script src="assets/app.js?v=story2">','''<dialog id="scholar" aria-labelledby="scTitle"></dialog>
+p = p.replace('<script src="assets/app.js?v=archive1">','''<dialog id="scholar" aria-labelledby="scTitle"></dialog>
 <script src="assets/scholar.js?v=book1"></script>
-<script src="assets/app.js?v=story2">''')
+<script src="assets/app.js?v=archive1">''')
 assert 'id="scholar"' in p
 # Keep a small first-run collection even on slow connections.
 items = [x for x in json.loads(Path('data/feed.json').read_text())['items'] if x['type']=='paper']

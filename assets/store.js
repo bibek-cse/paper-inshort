@@ -19,8 +19,14 @@ const db = () => dbp = dbp || new Promise((ok, no) => { const r = indexedDB.open
 const tx = async (st, mode, fn) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction(st, mode), q = fn(t.objectStore(st)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
 const get = (st, k) => tx(st, 'readonly', o => o.get(k)), put = (st, k, v) => tx(st, 'readwrite', o => o.put(v, k));
 
+D.pdfDB={
+  read:key=>get('kv','pdf:'+key),
+  write:(key,value)=>put('kv','pdf:'+key,value),
+  remove:key=>tx('kv','readwrite',o=>o.delete('pdf:'+key))
+};
+
 // ---- files
-const write = async (dir, name, data) => { const h = await dir.getFileHandle(name, { create: true }), w = await h.createWritable(); try { await w.write(data); } finally { await w.close(); } };
+const write = async (dir, name, data) => { const h = await dir.getFileHandle(name, { create: true }), w = await h.createWritable(); try { await w.write(data); await w.close(); } catch(e) { await w.abort().catch(()=>{}); throw e; } };
 const readText = async (dir, name) => { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch (e) { return null; } };
 const readJSON = async (dir, name) => { try { return JSON.parse(await readText(dir, name)); } catch (e) { return null; } };
 const hash = s => { let h = 5381; for (const c of String(s)) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
@@ -48,40 +54,56 @@ ${sec('Figures', figs)}${sec('Tables', tabs)}${sec('Results', list(T.findings))}
 }
 
 // ---- save one paper: app storage first, then the folder
-const grab = async u => { const c = new AbortController(), t = setTimeout(() => c.abort(), 25000); try { const r = await fetch(u, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }); if (!r.ok) throw 0; return await r.blob(); } finally { clearTimeout(t); } };
+const grab = async u => { const cached=await window.caches?.match(u,{cacheName:FIGS}).catch(()=>null); if(cached?.ok)return cached.blob(); const c = new AbortController(), t = setTimeout(() => c.abort(), 25000); try { const r = await fetch(u, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }); if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw 0; if(window.caches){const copy=r.clone();caches.open(FIGS).then(cache=>cache.put(u,copy)).catch(()=>{});} return await r.blob(); } finally { clearTimeout(t); } };
 const IMG = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
-async function writePaper(rec, withPdf) {   // needs state 'on'
+async function writePaper(rec) {   // needs state 'on'
   const slug = slugOf(rec.it), dir = await paperDir(slug, true); rec.files = rec.files || {};
-  const urls = [...new Set((rec.fig?.figs || []).flatMap(g => g.srcs || [g.src]).filter(Boolean))].slice(0, 60);
+  const urls = [...new Set((rec.fig?.figs || []).flatMap(g => g.srcs || [g.src]).filter(Boolean))].slice(0, navigator.connection?.saveData?0:12);
   for (const [k, u] of urls.entries()) {
     if (rec.files[u]) continue;
     let b; try { b = await grab(u); } catch (e) { continue; }   // this image host doesn't let web apps copy the file
     const name = `fig${k + 1}.${IMG[b.type.split(';')[0]] || 'png'}`; await write(dir, name, b); rec.files[u] = name;
   }
-  if (withPdf && !rec.pdf && RR.safeUrl(rec.it.pdf || '')) { let b = null; try { b = await grab(rec.it.pdf); } catch (e) {} if (b && /pdf/.test(b.type) && b.size < 6e7) { await write(dir, 'paper.pdf', b); rec.pdf = true; } }
   await write(dir, 'paper.html', page(rec)); await write(dir, 'paper.json', JSON.stringify(rec));
   return slug;
 }
 async function keepFigures(rec) {   // offline copy inside the app (served by the service worker)
-  if (!window.caches) return; const c = await caches.open(FIGS);
-  for (const u of (rec.fig?.figs || []).flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 24)) {
+  if (!window.caches || !rec.fig?.figs?.length || !navigator.onLine || navigator.connection?.saveData) return; const c = await caches.open(FIGS);
+  for (const u of [...new Set((rec.fig?.figs || []).flatMap(g => g.srcs || [g.src]).filter(Boolean))].slice(0, 24)) {
     if (await c.match(u)) continue;   // kept even when the card has the file: Android may not let us read the card next time
-    const o = { credentials: 'omit', referrerPolicy: 'no-referrer' };
+    const o = { credentials: 'omit', referrerPolicy: 'no-referrer', ...(AbortSignal.timeout ? {signal:AbortSignal.timeout(10000)}:{}) };
     try { const x = await fetch(u, { ...o, mode: 'cors' }); if (x.ok) await c.put(u, x); } catch (e) { try { await c.put(u, await fetch(u, { ...o, mode: 'no-cors' })); } catch (e2) {} }
   }
   const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 400))) await c.delete(k);
 }
+// Keep optional image traffic out of the metadata write queue. Prefer recent papers.
+const pendingFigures = new Map();
+let copying=false;
+async function scheduleFigures(id,r){
+  if(!r.fig?.figs?.length)return;
+  pendingFigures.set(id,r);
+  if(pendingFigures.size>6)pendingFigures.delete(pendingFigures.keys().next().value);
+  if(copying)return;
+  copying=true;
+  try{
+    while(pendingFigures.size){
+      const [key,rec]=pendingFigures.entries().next().value;
+      pendingFigures.delete(key);
+      await keepFigures(rec).catch(()=>{});
+    }
+  }finally{copying=false;}
+}
 const saveIndex = async () => { await put('kv', 'index', D.index); if (D.state === 'on') await write(D.dir, 'index.json', JSON.stringify(D.index)); };
 D.has = id => !!D.index[id];
-D.save = (rec, withPdf) => serial(async () => {
+D.save = rec => serial(async () => {
   const id = rec.it.id, old = D.index[id]; let r = { it: rec.it, sum: rec.sum, fig: rec.fig || null, text: rec.text || null, s2: rec.s2 || null, related: (rec.related || []).slice(0, 20), t: Date.now() };
   const prev = old && await get('papers', id); if (prev) { if (!r.fig && !r.text) Object.assign(r, { sum: prev.sum, fig: prev.fig, text: prev.text, s2: prev.s2, related: prev.related }); r.files = prev.files; r.pdf = prev.pdf; }
   const entry = { it: rec.it, t: r.t, slug: '', figs: r.fig?.figs?.length || 0 };
   await put('papers', id, r);
   const richer = !prev || (!!(r.fig || r.text) && !(prev.fig || prev.text));   // the card still has the short version
   D.index[id] = { ...entry, slug: old?.slug || '', stale: !!old?.stale || richer };
-  if (D.state === 'on') { try { D.index[id].slug = await writePaper(r, withPdf); D.index[id].stale = false; D.index[id].pdf = !!r.pdf; D.error = ''; await put('papers', id, r); } catch (e) { fail(e); } }
-  await keepFigures(r).catch(() => {});
+  if (D.state === 'on') { try { D.index[id].slug = await writePaper(r); D.index[id].stale = false; D.index[id].pdf = !!r.pdf; D.error = ''; await put('papers', id, r); } catch (e) { fail(e); } }
+  if (D.state !== 'on') scheduleFigures(id,r);
   try { await saveIndex(); } catch (e) { fail(e); }
   changed(); return D.index[id];
 });
@@ -90,7 +112,7 @@ D.get = async id => {
   let r = await get('papers', id).catch(() => null);
   if (!r && e.slug && D.state === 'on') { try { r = await readJSON(await paperDir(e.slug), 'paper.json'); } catch (x) {} }
   if (r?.fig) r.fig = JSON.parse(RR.fixFigUrls(JSON.stringify(r.fig)));   // copies saved before the image-address fix
-  if (r && D.state !== 'on' && navigator.onLine) keepFigures(r).catch(() => {});
+
   return r || null;
 };
 D.figures = async rec => {   // figure url → object URL of the file in the folder
@@ -134,7 +156,7 @@ D.choose = async () => {   // must run from a tap
 };
 D.reconnect = async () => { if (D.state !== 'ask' || !D.dir) return; if (await D.dir.requestPermission({ mode: 'readwrite' }).catch(() => '') === 'granted') await attach(); };
 D.clear = () => serial(async () => {   // delete every offline copy, in the app and in the folder
-  D.index = {}; await tx('papers', 'readwrite', o => o.clear()); await window.caches?.delete(FIGS);
+  pendingFigures.clear(); D.index = {}; await tx('papers', 'readwrite', o => o.clear()); await window.caches?.delete(FIGS);
   if (D.state === 'on') { try { await D.dir.removeEntry('papers', { recursive: true }); } catch (e) { if (e.name !== 'NotFoundError') fail(e); } }
   await saveIndex(); changed();
 });

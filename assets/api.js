@@ -254,6 +254,7 @@ RR.normalizeWork = (w, domain) => {
     authors: auth.slice(0, 4).join(', ') + (auth.length > 4 ? ' et al.' : ''), firstAuthor: (auth[0] || '').split(' ').pop(), nAuthors: auth.length, insts,
     venue, tier: cls.tier, venueShort: cls.short, cites: w.cited_by_count || 0,
     doi: (w.doi || '').replace('https://doi.org/', ''), url: w.doi || w.primary_location?.landing_page_url || w.id,
+    publisherPdf: RR.safeUrl(w.primary_location?.pdf_url || ''), landing: RR.safeUrl(w.primary_location?.landing_page_url || ''),
     pdf: w.best_oa_location?.pdf_url || '', oa: !!w.open_access?.is_oa, arxiv: arxivFrom(w), related: (w.related_works || []).slice(0, 15).map(x => x.split('/').pop()),
   };
 };
@@ -316,7 +317,8 @@ RR.crossref = async (query, domain, { months = 8, rows = 100 } = {}) => {
       title, abstract, date: dp.length ? `${dp[0]}-${String(dp[1] || 1).padStart(2, '0')}-${String(dp[2] || 1).padStart(2, '0')}` : '', year: String(dp[0] || ''),
       authors: auth.slice(0, 4).join(', ') + (auth.length > 4 ? ' et al.' : ''), firstAuthor: (it.author?.[0]?.family || ''), nAuthors: auth.length, insts,
       venue, tier: cls.tier, venueShort: cls.short, cites: it['is-referenced-by-count'] || 0,
-      doi: it.DOI, url: 'https://doi.org/' + it.DOI, pdf: '', oa: false, arxiv: '', fresh: true,
+      doi: it.DOI, url: 'https://doi.org/' + it.DOI,
+      publisherPdf: RR.safeUrl(it.link?.find(l=>l['content-type']==='application/pdf' && l['intended-application']!=='text-mining')?.URL || ''), pdf: '', oa: false, arxiv: '', fresh: true,
     };
   }).filter(x => x.title && (!kw || kw.test(x.title + ' ' + x.abstract)));
 };
@@ -467,7 +469,7 @@ async function collect(q, domain, months = 24) {
     const k = titleKey(p.title); if (!p.title) return;
     if (seen.has(k)) {   // same paper from another source: fill in what the first copy lacked
       const o = byKey.get(k);
-      if (o) for (const f of ['abstract', 'insts', 'pdf', 'arxiv', 'related', 'nAuthors']) if ((!o[f] || (Array.isArray(o[f]) && !o[f].length)) && p[f]) o[f] = p[f];
+      if (o) for (const f of ['abstract', 'insts', 'pdf', 'publisherPdf', 'landing', 'arxiv', 'related', 'nAuthors']) if ((!o[f] || (Array.isArray(o[f]) && !o[f].length)) && p[f]) o[f] = p[f];
       if (o && p.cites > (o.cites || 0)) o.cites = p.cites;
       return;
     }
@@ -612,7 +614,7 @@ RR.s2 = p => once('s2' + p.id, async () => {
     else if (p.doi) r = await RR.json(`${S2}DOI:${encodeURIComponent(p.doi)}?${f}`, {}, 12000);
   } catch (e) { busy = !isMiss(e); }
   if (!r) { try { r = (await RR.json(`${S2}search/match?query=${encodeURIComponent(p.title)}&${f}`, {}, 12000)).data?.[0] || null; busy = false; } catch (e) { busy = !isMiss(e); } }
-  const out = r ? { tldr: RR.tex(r.tldr?.text || ''), arxiv: r.externalIds?.ArXiv || '', pdf: RR.safeUrl(r.openAccessPdf?.url || ''), s2id: r.paperId || '', abstract: RR.smooth(RR.tex(r.abstract || '')) } : null;
+  const out = r ? { doi:r.externalIds?.DOI||'', tldr: RR.tex(r.tldr?.text || ''), arxiv: r.externalIds?.ArXiv || '', pdf: RR.safeUrl(r.openAccessPdf?.url || ''), s2id: r.paperId || '', abstract: RR.smooth(RR.tex(r.abstract || '')) } : null;
   if (out || !busy) RR.cache.set(key, out); else RR.readState.set(p.id, 'busy');
   return out;
 });
@@ -888,9 +890,9 @@ RR.cropFigure = src => {
     try {
       const blob = await fetchT(src, { mode: 'cors' }, 15000).then(r => r.blob());
       const bmp = await createImageBitmap(blob);
-      const W = bmp.width, H = bmp.height; if (W * H > 16e6) return src;
+      const W = bmp.width, H = bmp.height; if (W * H > 16e6) {bmp.close();return src;}
       const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
-      cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(bmp, 0, 0);
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(bmp, 0, 0);bmp.close();
       const d = cx.getImageData(0, 0, W, H).data, ink = (x, y) => { const i = (y * W + x) * 4; return d[i] < 240 || d[i + 1] < 240 || d[i + 2] < 240; };
       let t = 0, b = H - 1, l = 0, r = W - 1;
       const rowInk = y => { for (let x = 0; x < W; x += 2) if (ink(x, y)) return true; return false; };
@@ -902,6 +904,11 @@ RR.cropFigure = src => {
       return URL.createObjectURL(await out.convertToBlob({ type: 'image/png' }));
     } catch (e) { return src; }
   })();
+  if(cropCache.size>=48){
+    const oldest=cropCache.keys().next().value;
+    cropCache.get(oldest).then(url=>{if(url.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(url),60000);});
+    cropCache.delete(oldest);
+  }
   cropCache.set(src, p); return p;
 };
 

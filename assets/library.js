@@ -20,12 +20,15 @@ window.PaperLibrary = (feed, papers, open) => {
   };
   query.type='search';query.placeholder='Find a paper or note';query.setAttribute('aria-label',query.placeholder);
   project.setAttribute('aria-label','Project');
-  top.append(query,project);controls.append(compare,bib,notes);
+  const pdfOnly=node('button','Offline PDFs');
+  pdfOnly.setAttribute('aria-pressed','false');
+  pdfOnly.onclick=()=>{pdfOnly.setAttribute('aria-pressed',String(pdfOnly.getAttribute('aria-pressed')!=='true'));draw();};
+  top.append(query,project);controls.append(pdfOnly,compare,bib,notes);
   root.append(node('h2','Research library'),top,controls,status,results,rows);
   feed.replaceChildren(root);feed.scrollTop=0;
   const filtered=()=>papers.filter(x=>{
     const data=records[x.id]||{};
-    return (!project.value||project.value===data.project)&&[x.title,x.authors,x.venue,data.project,data.notes].join(' ').toLowerCase().includes(query.value.trim().toLowerCase());
+    return (pdfOnly.getAttribute('aria-pressed')!=='true'||PaperPDF.has(x))&&(!project.value||project.value===data.project)&&[x.title,x.authors,x.venue,data.project,data.notes].join(' ').toLowerCase().includes(query.value.trim().toLowerCase());
   });
   const selected=()=>filtered().filter(x=>chosen.has(x.id));
   function counts(){
@@ -35,7 +38,12 @@ window.PaperLibrary = (feed, papers, open) => {
   }
   function draw(){
     results.replaceChildren();counts();rows.replaceChildren();
-    for(const x of filtered()){
+    const list=filtered();
+    let visible=0;
+    const more=node('button','Show more papers');
+    function batch(){
+    more.remove();
+    for(const x of list.slice(visible,visible+30)){
       const card=node('article'),heading=node('div',null,'libRow'),check=node('input'),button=node('button',x.title,'libLink');
       check.type='checkbox';check.checked=chosen.has(x.id);check.setAttribute('aria-label','Select '+x.title);
       check.onchange=()=>{check.checked?chosen.add(x.id):chosen.delete(x.id);results.replaceChildren();counts();};
@@ -52,8 +60,13 @@ window.PaperLibrary = (feed, papers, open) => {
       name.oninput=body.oninput=()=>save.textContent='Save notes';
       edit.append(summary,name,body,save);
       card.append(heading,node('small',[x.venueShort||x.venue,x.year||x.date?.slice(0,4),x.domain].filter(Boolean).join(' · ')),edit);
+      PaperPDF.mount(card,x);
       rows.append(card);
     }
+    visible+=30;
+    if(visible<list.length)rows.append(more);
+    }
+    more.onclick=batch;batch();
     if(!rows.children.length)rows.append(node('p',papers.length?'No matching papers.':'Tap the star on a paper to save it here.'));
   }
   compare.onclick=()=>{

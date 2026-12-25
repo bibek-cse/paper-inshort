@@ -5,20 +5,20 @@
  * via any medium, is prohibited without prior written permission. See LICENSE.
  */
 // PaperInShot service worker: app shell = stale-while-revalidate; never touches third-party API traffic.
-const C = 'rr-v50';
+const C = 'rr-v51';
 const V = '?v=20261224r';   // keep in sync with the ?v= tags in index.html
-const SHELL = ['./', 'index.html', 'classic.html', 'manifest.json','assets/api.js?v=story2', 'assets/reader.js?v=story2','assets/reader.css?v=story2','assets/app.js?v=story2', ...['assets/style.css', 'assets/jobs.css', 'assets/mobile.css', 'assets/design.css', 'assets/method.js', 'assets/evidence.js', 'assets/library.js', 'assets/jobs.js', 'assets/store.js', 'assets/learn.js', 'assets/story.js', 'assets/venue.js', 'assets/venues.js',
+const SHELL = ['./', 'index.html', 'classic.html', 'manifest.json','assets/api.js?v=archive1','assets/papers.js?v=archive1','assets/store.js?v=archive1','assets/library.js?v=archive1', 'assets/reader.js?v=story2','assets/reader.css?v=archive1','assets/app.js?v=archive1', ...['assets/style.css', 'assets/jobs.css', 'assets/mobile.css', 'assets/design.css', 'assets/method.js', 'assets/evidence.js', 'assets/jobs.js', 'assets/learn.js', 'assets/story.js', 'assets/venue.js', 'assets/venues.js',
   'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/jobs.json', 'data/conferences.json', 'data/sota.json'];
 const BOOK = ['v2.html','v2.webmanifest','assets/vendor/katex/katex.min.js','assets/vendor/katex/katex.min.css',
   'assets/scholar.js?v=book1','assets/scholar.css?v=2',
   ...['learn.js','book.js','book.css'].map(f=>'assets/'+f+'?v=book1')];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL).then(()=>Promise.allSettled(BOOK.map(path=>c.add(path)))))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'pis-figs').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && /^rr-v[0-9]+$/.test(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   // figures of saved papers: from the internet, or the saved copy when offline
   if (e.request.method === 'GET' && e.request.destination === 'image' && /(^|\.)arxiv\.org$/.test(u.hostname)) {
-    e.respondWith(fetch(e.request).catch(() => caches.open('pis-figs').then(c => c.match(e.request.url)).then(r => r || Response.error()))); return;
+    e.respondWith(caches.open('pis-figs').then(c=>c.match(e.request.url)).catch(()=>null).then(r=>r||fetch(e.request))); return;
   }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   // Network first (always the newest version when online), cached copy only when offline

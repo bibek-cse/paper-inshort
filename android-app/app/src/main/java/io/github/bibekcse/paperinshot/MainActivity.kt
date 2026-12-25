@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             prefs.edit().putString("folder", uri.toString()).apply()
             lastWritten = null
-            web.evaluateJavascript("window.PaperInShotBackup && window.PaperInShotBackup.sync()", null)
+            web.evaluateJavascript("window.PaperInShotBackup && window.PaperInShotBackup.sync(true)", null)
         }
     }
     private val alerts by lazy { getSharedPreferences(JobAlerts.STORE, MODE_PRIVATE) }
@@ -80,7 +80,66 @@ class MainActivity : ComponentActivity() {
         fileCallback?.onReceiveValue(verified?.let { arrayOf(it) })
         fileCallback = null
     }
+    private val documents = Executors.newSingleThreadExecutor()
+    private var importing: Pair<String,String>? = null
+    private fun reply(token:String,data:JSONObject) {
+        runOnUiThread {
+            if(!isDestroyed && web.url?.startsWith(site)==true)
+                web.evaluateJavascript("window.PaperPDF?.receive("+JSONObject.quote(token)+","+data.toString()+")",null)
+        }
+    }
+    private fun paperTask(token:String,id:String,action:()->Unit) {
+        documents.execute {
+            try {
+                action()
+                reply(token,PaperFiles.status(this,id))
+            } catch (e:Exception) {
+                reply(token,JSONObject().put("error",if(e.message=="Storage full")"Storage is low" else "PDF unavailable"))
+            }
+        }
+    }
+    private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val request=importing
+        importing=null
+        if(request!=null){
+            val (token,id)=request
+            if(uri==null)reply(token,JSONObject().put("error","Import cancelled"))
+            else paperTask(token,id){PaperFiles.importPdf(this,id,uri)}
+        }
+    }
     inner class Bridge {
+        @JavascriptInterface fun pdfRequest(token:String,op:String,id:String,url:String) {
+            if(!PaperFiles.valid(id) || !token.matches(Regex("[0-9]{1,24}")))return
+            runOnUiThread {
+                if(isDestroyed || web.url?.startsWith(site)!=true)return@runOnUiThread
+                when(op){
+                    "check" -> paperTask(token,id){}
+                    "save" -> paperTask(token,id){PaperFiles.download(this@MainActivity,id,url)}
+                    "import" -> {
+                        if(importing!=null)reply(token,JSONObject().put("error","Import in progress"))
+                        else {
+                            importing=token to id
+                            try{importPicker.launch(arrayOf("application/pdf"))}
+                            catch(e:Exception){importing=null;reply(token,JSONObject().put("error","No file picker"))}
+                        }
+                    }
+                    "open" -> paperTask(token,id){
+                        check(PaperFiles.find(this@MainActivity,id)!=null)
+                        val source=Uri.parse("content://$packageName.papers/$id")
+                        runOnUiThread {
+                            try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(source,"application/pdf")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}
+                            catch(e:Exception){android.widget.Toast.makeText(this@MainActivity,"Install a PDF viewer to read this file",android.widget.Toast.LENGTH_LONG).show()}
+                        }
+                    }
+                    "remove" -> android.app.AlertDialog.Builder(this@MainActivity)
+                        .setMessage("Delete this offline PDF from PaperInShot? Your notes will stay.")
+                        .setPositiveButton("Delete"){_,_->paperTask(token,id){PaperFiles.find(this@MainActivity,id)?.second?.let { check(it.delete()) }}}
+                        .setNegativeButton("Cancel"){_,_->paperTask(token,id){}}
+                        .setOnCancelListener{paperTask(token,id){}}.show()
+                }
+            }
+        }
         @JavascriptInterface fun alertsEnabled(): Boolean =
             alerts.getBoolean("enabled",false) && getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
         @JavascriptInterface fun alertOptions(options: String) {
@@ -112,9 +171,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val data = safe.toString()
+                    if (lastWritten == data) return@execute
                     val local = File(filesDir, "paperinshot-backup.json")
                     local.writeText(data)
-                    if (lastWritten == data) return@execute
                     automaticBackupFile()?.let { if (!it.exists() || it.readText() != data) it.writeText(data) }
                     val folder = backupFolder()
                     if (folder == null) { lastWritten = data; return@execute }
@@ -196,8 +255,8 @@ class MainActivity : ComponentActivity() {
                 }
                 view.evaluateJavascript("""(function(){
                     if(window.PaperInShotBackup)return;
-                    const snapshot=()=>{let x={};for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i);if(k==='jobs.saved'||k.startsWith('rr_')||k.startsWith('deck-')||k.startsWith('concept-'))x[k]=localStorage.getItem(k)}return JSON.stringify(x)};
-                    window.PaperInShotBackup={sync:()=>PaperInShotNative.saveSnapshot(snapshot()),chooseFolder:()=>PaperInShotNative.selectBackupFolder()};
+                    let lastSnapshot; const snapshot=()=>{let x={};for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i);if(k==='jobs.saved'||k.startsWith('rr_')||k.startsWith('deck-')||k.startsWith('concept-'))x[k]=localStorage.getItem(k)}return JSON.stringify(x)};
+                    window.PaperInShotBackup={sync:(force=false)=>{const s=snapshot();if(force||s!==lastSnapshot){lastSnapshot=s;PaperInShotNative.saveSnapshot(s)}},chooseFolder:()=>PaperInShotNative.selectBackupFolder()};
                     window.addEventListener('online',()=>window.PaperInShotBackup.sync());
                     window.addEventListener('visibilitychange',()=>{if(!document.hidden)window.PaperInShotBackup.sync()});
                     window.addEventListener('storage',()=>window.PaperInShotBackup.sync());
@@ -222,6 +281,7 @@ class MainActivity : ComponentActivity() {
         fileCallback?.onReceiveValue(null)
         fileCallback = null
         web.destroy()
+        documents.shutdownNow()
         executor.shutdown()
         super.onDestroy()
     }
