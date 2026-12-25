@@ -68,6 +68,8 @@ def check(browser,origin,shots=None):
     assert page.evaluate("s=>RR.texPlain(s)",r'$m\in\{0,1\}^{n_{\text{bits}}}$')=='m∈{0,1}^(n_bits)',page.evaluate("s=>RR.texPlain(s)",r'$m\in\{0,1\}^{n_{\text{bits}}}$')
     assert page.evaluate("()=>[BookMath.equation('for $n=32$'),BookMath.equation('a $x_{i}$'),BookMath.equation('$y=f(x)$')]")==[False,False,True]
 
+    assert page.evaluate("()=>RR.tex('as: $$s=\\\\frac{a}{b}.$$ (1) The')")=='as: $$s=\\frac{a}{b}.\\tag{1}$$\n The',page.evaluate("()=>RR.tex('as: $$s=\\\\frac{a}{b}.$$ (1) The')")
+
     # 3. a paper, end to end
     page.evaluate("""()=>{location.hash='#/r/arxiv-2411.07231'}""")
     deck=page.locator('#deckStage')

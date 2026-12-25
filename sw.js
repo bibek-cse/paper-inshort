@@ -5,13 +5,13 @@
  * via any medium, is prohibited without prior written permission. See LICENSE.
  */
 // PaperInShot service worker: app shell = stale-while-revalidate; never touches third-party API traffic.
-const C = 'rr-v53';
+const C = 'rr-v54';
 const V = '?v=20261224r';   // keep in sync with the ?v= tags in index.html
 const SHELL = ['./', 'index.html', 'classic.html', 'manifest.json','assets/api.js?v=math2','assets/story.js?v=math2','assets/papers.js?v=archive1','assets/store.js?v=archive1','assets/library.js?v=archive1', 'assets/reader.js?v=story2','assets/reader.css?v=archive1','assets/app.js?v=math2', ...['assets/style.css', 'assets/jobs.css', 'assets/mobile.css', 'assets/design.css', 'assets/method.js', 'assets/evidence.js', 'assets/jobs.js', 'assets/learn.js', 'assets/venue.js', 'assets/venues.js',
   'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/jobs.json', 'data/conferences.json', 'data/sota.json'];
 const BOOK = ['v2.html','v2.webmanifest','assets/vendor/katex/katex.min.js','assets/vendor/katex/katex.min.css',
-  'assets/scholar.js?v=book3','assets/scholar.css?v=2',
-  ...['learn.js','formula.js','book.js','book.css'].map(f=>'assets/'+f+'?v=book3')];
+  'assets/scholar.js?v=book4','assets/scholar.css?v=2',
+  ...['learn.js','formula.js','book.js','book.css'].map(f=>'assets/'+f+'?v=book4')];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL).then(()=>Promise.allSettled(BOOK.map(path=>c.add(path)))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && /^rr-v[0-9]+$/.test(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

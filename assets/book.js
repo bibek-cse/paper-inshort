@@ -43,6 +43,8 @@ window.BookMath=(()=>{
   const inside=f=>f.replace(/^\$\$?|\$\$?$|^\\[([]|\\[)\]]$/g,'');
   RR.texPlain=(s,edges)=>plain(String(s??'').replace(pattern,m=>inside(m).replace(/\\tag\{[^}]*\}/g,'')),edges);
   RR.tex=(s,edges)=>{
+    // a displayed equation followed by its number: keep the number with it
+    s=String(s??'').replace(/\$\$((?:(?!\$\$)[\s\S]){3,3000}?)\$\$\s*\((\d{1,3}[a-z]?|[A-Z]\.?\d{1,2})\)/g,(m,t,n)=>t.includes('\\tag{')?m:'$$'+t+'\\tag{'+n+'}$$\n');
     const t=preserve(preserve(s,delimit),v=>plain(v,true));
     return edges?t:t.trim();
   };
@@ -61,7 +63,7 @@ window.BookMath=(()=>{
 
   // ---------------------------------------------------------------- typeset
   const macros={'\\mathbbm':'\\mathbb','\\mathds':'\\mathbb','\\bm':'\\boldsymbol','\\mathbcal':'\\mathcal','\\coloneqq':'\\mathrel{:=}'};
-  const tidy=tex=>tex.replace(/(\\begin\{array\})\[[^\]]*\]/g,'$1').replace(/\\(?:display|text)style(?![A-Za-z])\s*/g,'').replace(/\\(?:nonumber|notag|allowbreak|@add@centering)(?![A-Za-z])/g,'').replace(/\\label\{[^}]*\}/g,'').trim();
+  const tidy=tex=>tex.replace(/(\\begin\{array\})\[[^\]]*\]/g,'$1').replace(/\\(?:display|text)style(?![A-Za-z])\s*/g,'').replace(/\\(?:nonumber|notag|allowbreak|@add@centering)(?![A-Za-z])/g,'').replace(/\\label\{[^}]*\}/g,'').replace(/(?:\\[,;: ]|\s)*[.,;]\s*$/,'').trim();
   function typeset(tex,display){
     const no=(tex.match(/\\tag\{([^}]*)\}/)||[])[1];
     tex=tidy(tex.replace(/\\tag\{[^}]*\}/g,''));
@@ -249,6 +251,7 @@ window.BookMath=(()=>{
           const lo=scripts(l[i+1])[0]||scripts(n)[0];
           out.push('the '+(lo?mark(txt(lo)):'choice')+' that gives the '+(/max/.test(txt(base(l[i+1])))?'largest':'smallest')+' value of');prev='of';i++;continue;
         }
+        if(/^[.,;:!]$/.test(txt(n)))continue;
         if(isNum(n)&&txt(n)==='1'&&isMo(l[i+1],'{')){
           const j=close(l,i+1);if(j<0)throw new Skip;
           if(prev?.startsWith('atom'))out.push('times');
@@ -293,23 +296,23 @@ window.BookMath=(()=>{
     const S=key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),A="(?<![A-Za-z0-9_^'*\\\\])",Z="(?![A-Za-z0-9_^'*(])",one=A+S+Z;
     if(!text.includes(key))return null;
     const art='(?: called)?(?= (?:the|a|an|its|our) )',verb='(?:denotes|represents|refers to|stands for|indicates|means|gathers|controls|is'+art+')',verbs='(?:denote|represent|refer to|stand for|indicate|are'+art+')';
-    let m;
+    const each=(re,pick)=>{let n=0;for(const m of text.matchAll(new RegExp(re.source,re.flags.replace('g','')+'g'))){const p=pick(m);if(p)return p;if(++n>7)break;}return null;};
+    let p;
     const O="([A-Za-zα-ωΑ-Ω][A-Za-z0-9_^'*]{0,12})",V2='(?:are|denote|represent|refer to|stand for|indicate|mean)';
     for(const [re,at] of [[one+' and '+O+',? '+V2+' ([^.;]{3,140})',0],[A+O+' and '+S+',? '+V2+' ([^.;]{3,140})',1]]){
-      m=text.match(new RegExp(re));if(!m||/^(?:the|a|an)$/.test(m[1]))continue;
+      const m=text.match(new RegExp(re));if(!m||/^(?:the|a|an)$/.test(m[1]))continue;
       const list=m[2].split(/,? respectively|[,(]/)[0].split(/ and /);
       const p=phrase(list.length===2?list[at]:m[2]);
       if(p)return p;
     }
-    for(const at of [one+'(?: ?∈ ?[^\\s,]+)?,? '+verb,'(?<! and )'+one+' '+verbs])if(m=text.match(new RegExp(at+' ([^.;]{3,120})'))){const p=phrase(m[1]);if(p)return p;}
-    if(m=text.match(new RegExp('\\b[Tt]he ([a-z][a-z -]{2,40}) is '+S+'(?= ?=)'))){const p=phrase(m[1]);if(p)return p;}
-    if(m=text.match(new RegExp('(?:[(,;:.] ?|where )'+S+' ?[:=] ?((?:the |a |an )?[a-z][a-z]{2,}[a-z -]{0,60})'))){const p=phrase(m[1]);if(p)return p;}
-    if(m=text.match(new RegExp('(?:the|a|an) ([a-z][a-z -]{2,50}?) (?:(?:is|are) )?(?:denoted|represented|written|given|indexed)(?: (?:by|as))? '+S+Z,'i'))){const p=phrase(m[1]);if(p)return p;}
-    if(m=text.match(new RegExp('\\b(?:the|a|an|each|every|input|given|its|our|original) ((?:[A-Za-z][a-z-]+ ){1,4})'+S+Z))){
-      const bits=m[1].split(new RegExp(' ('+STOP+')(?= )','i')).map(b=>b.trim()).filter(Boolean),p=bits.some(b=>/^(?:that|which|where|when|to|we|us|as|is|are|be|by|and|or|then|than|if|via|using)$/i.test(b))?null:phrase(bits.pop());
-      if(p&&p.split(' ').length<=4&&!/(?:ing|ed|ly|computes|uses|gives|has|pair|set|tuple|function|functions|term|terms|variable|variables|equation|parameter|vector|value|values|same|other|most|than|if|via|number)$/.test(p))return p;
-    }
-    return null;
+    for(const at of [one+'(?: ?∈ ?[^\\s,]+)?,? '+verb,'(?<! and )'+one+' '+verbs])if(p=each(new RegExp(at+' ([^.;]{3,120})'),m=>phrase(m[1])))return p;
+    if(p=each(new RegExp('\\b[Tt]he ([a-z][a-z -]{2,40}) is '+S+'(?= ?=)'),m=>phrase(m[1])))return p;
+    if(p=each(new RegExp('(?:[(,;:.] ?|where )'+S+' ?[:=] ?((?:the |a |an )?[a-z][a-z]{2,}[a-z -]{0,60})'),m=>phrase(m[1])))return p;
+    if(p=each(new RegExp('(?:the|a|an) ([a-z][a-z -]{2,50}?) (?:(?:is|are) )?(?:denoted|represented|written|given|indexed)(?: (?:by|as))? '+S+Z,'i'),m=>phrase(m[1])))return p;
+    return each(new RegExp('\\b(?:the|a|an|each|every|input|given|its|our|original) ((?:[A-Za-z][a-z-]+ ){1,4})'+S+Z),m=>{
+      const bits=m[1].split(new RegExp(' ('+STOP+')(?= )','i')).map(b=>b.trim()).filter(Boolean),q=bits.some(b=>/^(?:that|which|where|when|to|we|us|as|is|are|be|by|and|or|then|than|if|via|using)$/i.test(b))?null:phrase(bits.pop());
+      return q&&q.split(' ').length<=4&&!/(?:ing|ed|ly|computes|uses|gives|has|pair|set|tuple|function|functions|term|terms|variable|variables|equation|parameter|vector|value|values|same|other|most|than|if|via|number)$/.test(q)?q:null;
+    });
   }
   let source=null,sourceText='',sourceCanon=null;
   /* Tell the reader which paper or lesson is open, so symbols can be looked up in its text. */
@@ -374,6 +377,7 @@ window.BookMath=(()=>{
       const hiName=H&&!isNum(hi)&&!/^(?:⊤|T|[-+\d].*)$/.test(H)?H:'';
       if(L||hiName)labels=true;
       for(const [k,html] of [[w+(L?'_'+L:'')+(hiName?'^'+hiName:''),'<var>'+esc(raw(b))+(L?'<sub>'+esc(L)+'</sub>':'')+(hiName?'<sup>'+esc(hiName)+'</sup>':'')+'</var>'],[w,'<var>'+esc(raw(b))+'</var>']]){
+        if(k===w&&/[A-Za-z]{2}/.test(L+' '+hiName))break;                // y^dec is not y
         if(seen.has(k))break;seen.add(k);
         const m=find(k);if(m){if(!used.has(k))rows.push([html,m]);quoted=true;break;}
       }
