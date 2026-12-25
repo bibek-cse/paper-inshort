@@ -38,7 +38,8 @@ const TEX_SYM = { times: '×', cdot: '·', pm: '±', mp: '∓', div: '÷', leq: 
   nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
   Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω', ell: 'ℓ', hbar: 'ℏ',
   log: 'log', exp: 'exp', max: 'max', min: 'min', arg: 'arg', sin: 'sin', cos: 'cos', tanh: 'tanh', lim: 'lim', det: 'det', Pr: 'Pr', mathrm: '', '%': '%' };
-const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ', T: 'ᵀ', '*': '*', '′': '′' };
+const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ', T: 'ᵀ', '*': '*', '′': '′',
+  a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ', t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ', y: 'ʸ', z: 'ᶻ' };
 const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', o: 'ₒ', x: 'ₓ', h: 'ₕ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', p: 'ₚ', s: 'ₛ', t: 'ₜ', i: 'ᵢ', j: 'ⱼ', r: 'ᵣ', u: 'ᵤ', v: 'ᵥ' };
 const SCRIPT = { L: 'ℒ', D: '𝒟', N: '𝒩', R: 'ℛ', F: 'ℱ', X: '𝒳', Y: '𝒴', Z: '𝒵', M: 'ℳ', G: '𝒢', H: 'ℋ', E: 'ℰ', B: 'ℬ', C: '𝒞', I: 'ℐ', O: '𝒪', P: '𝒫', S: '𝒮', T: '𝒯', U: '𝒰', W: '𝒲', A: '𝒜', K: '𝒦', Q: '𝒬', V: '𝒱' };
 const BB = { R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ', E: '𝔼', P: 'ℙ', I: '𝕀' };
@@ -56,7 +57,7 @@ RR.tex = (str, keepEdges) => {
     .replace(/(?<![A-Za-z][A-Za-z])\^\{([^{}]{1,12})\}|(?<![A-Za-z][A-Za-z])\^([A-Za-z0-9+\-*′])/g, (m, a, b) => { const v = a ?? b; return (v.length <= 3 && mapAll(v, SUP)) || (v.length === 1 ? '^' + v : '^(' + v + ')'); })
     .replace(/(?<![A-Za-z][A-Za-z])_\{([^{}]{1,16})\}|(?<![A-Za-z0-9][A-Za-z0-9])_([A-Za-z0-9])(?![A-Za-z0-9])/g, (m, a, b) => { const v = a ?? b; return (v.length <= 3 && mapAll(v, SUB)) || '_' + v; })
     .replace(/\$\$?/g, '').replace(/[{}]/g, '').replace(/([.A-Za-z])~(?=[\dA-Z])/g, '$1 ').replace(/ {2,}/g, ' ')
-    .replace(/\s*([ΣΠ∫])\s*/g, ' $1').replace(/([^\d\s])×\s*/g, '$1 × ').replace(/(\d)\s*×/g, '$1×').replace(/\s+([,.;:%])/g, '$1');
+    .replace(/\s*([ΣΠ∫])\s*/g, ' $1').replace(/([^\d\s])×\s*/g, '$1 × ').replace(/(\d)\s*×(?:\s+(?=\d))?/g, '$1×').replace(/\s+([,.;:%])/g, '$1');
   t = t.replace(/\u0002(\d+)\u0002/g, (_, i) => keep[+i]);
   return keepEdges ? t : t.trim();
 };
@@ -690,11 +691,18 @@ function parseMarkdown(md) {
   }
   return figs;
 }
+/* <math> carries the same formula several times (symbols, words, LaTeX). Keep only its LaTeX, or the page text reads "xw=(V,A)x^{w}=(V,A)". */
+function mathSource(root) {
+  root.querySelectorAll('math').forEach(m => {
+    const tex = m.getAttribute('alttext') || m.querySelector('annotation[encoding="application/x-tex"]')?.textContent, d = m.getAttribute('display') === 'block' ? '$$' : '$';
+    m.replaceWith(root.ownerDocument ? root.ownerDocument.createTextNode(!tex ? m.textContent : window.BookMath ? d + tex.trim() + d : tex) : root.createTextNode(!tex ? m.textContent : window.BookMath ? d + tex.trim() + d : tex));
+  });
+}
 function mdText(el, base) {   // element text with its links preserved as [text](absolute-url)
   const c = el.cloneNode(true);
   c.querySelectorAll('a[href]').forEach(a => { let u = ''; try { u = new URL(a.getAttribute('href'), base).href; } catch (e) {} const tx = a.textContent.replace(/\s+/g, ' ').trim();
     a.replaceWith(c.ownerDocument.createTextNode(u && tx && /^https?:/.test(u) ? `[${tx}](${u})` : tx)); });
-  c.querySelectorAll('math').forEach(m => m.replaceWith(c.ownerDocument.createTextNode(window.BookMath && m.getAttribute('alttext') ? (m.getAttribute('display')==='block'?'$$':'$')+m.getAttribute('alttext')+(m.getAttribute('display')==='block'?'$$':'$') : m.getAttribute('alttext') || m.textContent)));
+  mathSource(c);
   return c.textContent.replace(/\s+/g, ' ').trim();
 }
 /* arXiv pages name images either "x1.png" or "2505.04616v1/x1.png" (already with the paper folder): never add the folder twice. */
@@ -712,11 +720,11 @@ function parseHTML(html, id, root) {
     if (!n || figs.some(f => f.n === n)) return;
     figs.push({ n, src: imgs[0], srcs: imgs.slice(0, 6), caption: t.replace(/^(Figure|Fig\.)\s*\d+\s*[:.]?\s*/i, '') });
   });
-  const text = [...doc.querySelectorAll('.ltx_para, h2, h3')].map(e => (e.tagName[0] === 'H' ? '# ' + e.textContent : mdText(e, base))).join('\n\n');
+  const text = [...doc.querySelectorAll('.ltx_para, h2, h3')].map(e => (e.tagName[0] === 'H' ? '# ' + mdText(e, base) : mdText(e, base))).join('\n\n');
   return { figs, text };
 }
 // ---- tables, algorithms, conclusion, limitations from the full text
-const cellClean = c => RR.tex(c.replace(/\*\*|__/g, '')).replace(/\s+/g, ' ').trim().slice(0, 42);
+const cellClean = c => (RR.texPlain || RR.tex)(c.replace(/\*\*|__/g, '')).replace(/\s+/g, ' ').trim().slice(0, 42);
 function parseTablesMd(md) {
   const tabs = [], capRe = /(?:^|\n)\s*(?:\*\*)?Table\s*(\d+)\s*[:.|](?:\*\*)?\s*([^\n]{5,400})/gi; let m;
   while ((m = capRe.exec(md)) && tabs.length < 12) {
@@ -734,7 +742,7 @@ function parseAlgosMd(md) {
   const out = [], re = /(?:^|\n)\s*(?:\*\*)?Algorithm\s*(\d+)\s*(?:\*\*)?\s*[:.]?\s*([^\n]{3,160})\n([\s\S]{20,2200}?)(?=\n\s*\n\s*\n|\n#|\n\s*(?:\*\*)?(?:Figure|Table|Algorithm)\s*\d)/gi; let m;
   while ((m = re.exec(md)) && out.length < 4) {
     if (out.some(a => a.n === +m[1])) continue;
-    const lines = m[3].split('\n').map(l => l.replace(/\*\*|\$|\\[a-z]+\{?|\}/g, '').replace(/\s+/g, ' ').trim()).filter(l => l.length > 1).slice(0, 16);
+    const lines = m[3].split('\n').map(l => RR.tex(l.replace(/\*\*/g, '')).replace(/\s+/g, ' ').trim()).filter(l => l.length > 1).slice(0, 16);
     if (lines.length >= 2) out.push({ n: +m[1], caption: m[2].replace(/\*+/g, '').trim(), lines });
   }
   return out;
@@ -746,7 +754,7 @@ function section(md, re) {
 function extras(text, html) {
   let tables = [], algos = [];
   if (html) {
-    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const doc = new DOMParser().parseFromString(text, 'text/html'); mathSource(doc);
     doc.querySelectorAll('figure.ltx_table').forEach(fg => {
       const cap = fg.querySelector('figcaption')?.textContent.replace(/\s+/g, ' ').trim() || '', n = +(cap.match(/Table\s*(\d+)/i) || [])[1], tb = fg.querySelector('table');
       if (!n || !tb || tables.length >= 12) return;
@@ -755,7 +763,7 @@ function extras(text, html) {
     });
     doc.querySelectorAll('figure.ltx_float_algorithm').forEach(fg => {
       const cap = fg.querySelector('figcaption')?.textContent.replace(/\s+/g, ' ').trim() || '', n = +(cap.match(/Algorithm\s*(\d+)/i) || [])[1];
-      const lines = [...fg.querySelectorAll('.ltx_listingline')].map(l => l.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 16);
+      const lines = [...fg.querySelectorAll('.ltx_listingline')].map(l => RR.tex(l.textContent.replace(/\s+/g, ' '))).filter(Boolean).slice(0, 16);
       if (n && lines.length >= 2 && algos.length < 4) algos.push({ n, caption: cap.replace(/^Algorithm\s*\d+\s*/i, ''), lines });
     });
     text = [...doc.querySelectorAll('.ltx_para, h2, h3')].map(e => (e.tagName[0] === 'H' ? '# ' : '') + e.textContent).join('\n\n');
@@ -771,11 +779,12 @@ function extras(text, html) {
 const MDLINK = /\[[^\]]{1,200}\]\(https?:[^)\s]+\)/g;
 RR.mdCut = (s, n) => {
   s = String(s || ''); if (s.length <= n) return s;
+  if (window.BookMath) { const c = BookMath.cut(s, n); if (c != null) return c; }   // never leave half a formula behind
   let cut = n; for (const m of s.matchAll(MDLINK)) { if (m.index < cut && m.index + m[0].length > cut) { cut = m.index + m[0].length; break; } }
   return s.slice(0, cut).replace(/\s+\S*$/, '') + '…';
 };
 const protect = s => { const keep = []; return { s: s.replace(MDLINK, m => { keep.push(m); return '\u0001' + (keep.length - 1) + '\u0001'; }), back: t => t.replace(/\u0001(\d+)\u0001/g, (_, i) => keep[+i]) }; };
-RR.mdPlain = s => RR.smooth(String(s || '')).replace(/(\w)\(\[/g, '$1 ([').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|__|\$/g, '');
+RR.mdPlain = s => RR.smooth(window.BookMath ? BookMath.flat(s) : String(s || '')).replace(/(\w)\(\[/g, '$1 ([').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|__|\$/g, '');
 const RES_RE = /(result|qualitative|visuali[sz]ation|comparison with|compared with|performance|ablation|heat ?map|localization result|detection result|examples of|samples)/i;
 // ------------------------------------------------------------------ full-text sections (intro, related work, contributions, problem, findings)
 const SEC_RE = /^(abstract|introduction|related works?|literature review|background( and related work)?|prior works?|preliminar(?:y|ies)|problem (?:formulation|definition|statement|setting)|methods?|methodology|proposed (?:method|approach|framework)|approach|our approach|framework|experiments?|experimental (?:setup|results|evaluation)|results?(?: and (?:discussion|analysis))?|evaluation|ablation stud(?:y|ies)|discussion|limitations?(?: and future work)?|conclusions?(?: and future work)?|future work)\b/i;
@@ -827,7 +836,7 @@ RR.paperSections = text => {
 };
 /* No arXiv HTML? Read the open-access PDF as text (sections only — PDFs don't give us figure images). */
 RR.paperText = p => once('txt' + p.id, async () => {
-  const key = (window.BookMath?'mathsec1:':'sec3:') + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = (window.BookMath?'mathsec2:':'sec3:') + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const ax = p.arxiv || (await RR.ensureArxiv(p).catch(() => ''));
   const pdfs = [...new Set([RR.safeUrl(p.pdf || ''), ax ? 'https://arxiv.org/pdf/' + ax : ''].filter(Boolean))];
   if (!pdfs.length) return null;
@@ -846,7 +855,7 @@ const textOnly = (t, via, url) => { const ex = extras(t, false); return { eviden
 
 RR.figures = p => once('figs' + p.id, async () => {
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
-  const key = (window.BookMath?'mathfig1:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const key = (window.BookMath?'mathfig2:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
   const AX = 'https://arxiv.org/html/' + id, A5 = 'https://ar5iv.labs.arxiv.org/html/' + id;
   const viaReader = url => () => queued(() => RR.text('https://r.jina.ai/' + url, h, 30000), p.id).then(t => ({ figs: parseMarkdown(t), text: t, html: url }));
@@ -863,7 +872,7 @@ RR.figures = p => once('figs' + p.id, async () => {
     catch (e) { if (!isMiss(e)) busy = true; }
   }
   if (!got) {
-    if (textual) { RR.cache.set((window.BookMath?'mathsec1:':'sec3:') + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
+    if (textual) { RR.cache.set((window.BookMath?'mathsec2:':'sec3:') + p.id, textOnly(RR.smooth(RR.tex(RR.normLinks(textual.text))), 'arXiv full text', textual.html)); RR.cache.set(key, null); }
     else if (busy) RR.readState.set(p.id, 'busy');                   // blocked / rate-limited: try again next time
     else RR.cache.set(key, null);
     return null;

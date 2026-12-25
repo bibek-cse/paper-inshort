@@ -59,7 +59,7 @@ const DATASETS = ['FaceForensics++', 'FF++', 'Celeb-DF', 'DFDC', 'DFD', 'DeeperF
 /* split on sentence ends only (keeps decimals like 1.76×, "et al.", "e.g." intact) */
 const sents = t => String(t || '').replace(/\b(et al|e\.g|i\.e|vs|Fig|Eq|Sec|Tab|resp)\.\s/g, '$1\u0003 ').split(/(?<=[.!?])\s+(?=[A-Z0-9(\["“])/).map(s => s.replace(/\u0003/g, '.').trim()).filter(s => s.length > 20);
 const has = (t, re) => re.test(t || '');
-const clip = (s, n = 160) => s && s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s || '';
+const clip = (s, n = 160) => s && s.length > n ? window.BookMath?.cut(s, n) ?? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s || '';
 
 RR.paperKind = p => {
   const t = (p.title + ' ' + (p.abstract || '')).toLowerCase();

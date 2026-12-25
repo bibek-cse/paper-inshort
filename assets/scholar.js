@@ -167,7 +167,7 @@ window.PaperAgents = (() => {
     const sources=dk.sc.rows.filter(r=>/\$\$|\\\[|\\begin\{(?:align|equation)|\$[^$]*[=^_\\][^$]*\$/.test(r.text));
     if(!sources.length)return;
     const details=make('details');
-    details.append(make('summary','Equations in context · '+sources.length));
+    details.append(make('summary','Equations in plain words · '+sources.length));
     for(const r of sources.slice(0,20))quote(r,details);
     if(sources.length>20)details.append(make('p','First 20 passages shown. See the original for the rest.'));
     body.append(details);
@@ -340,7 +340,7 @@ window.PaperAgents = (() => {
     body.scrollTop=0;
   }
   function open(dk,name='Brief'){
-    index(dk);active=dk;
+    index(dk);active=dk;window.BookMath?.about(dk);
     const head=make('header'),title=make('h2','✦ Scholar'),nav=make('nav'),footer=make('footer');
     title.id='scTitle';status=make('small');body=make('section');
     head.append(title,button('Close',close),make('p',dk.it.title),status);

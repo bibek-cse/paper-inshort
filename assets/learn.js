@@ -24,8 +24,8 @@ const okVid = v => v && /^[\w-]{11}$/.test(v.id) && !L.dead.has(v.id);
 const link = (u, html, cls) => { const s = RR.safeUrl(u || ''); return s ? `<a class="${cls || ''}" href="${esc(s)}" target="_blank" rel="noopener noreferrer">${html}</a>` : ''; };
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); if (s.length <= n) return s; const c = s.slice(0, n), p = c.lastIndexOf('. '); return p > n * 0.5 ? c.slice(0, p + 1) : c.replace(/\s+\S*$/, '') + '…'; };
-const math = t => window.BookMath ? BookMath.preserve(t,plainMath) : plainMath(t);
-const plainMath = t => /[\\$]/.test(t || '') ? RR.tex(t, true).replace(/\$/g, '').replace(/\\([a-zA-Z]+|.)/g, '').replace(/\s{2,}/g, ' ') : t || '';   // LaTeX in abstracts → plain symbols
+const math = t => window.BookMath ? BookMath.preserve(RR.tex(t, true),plainMath) : plainMath(t);
+const plainMath = t => /[\\$]/.test(t || '') ? (RR.texPlain || RR.tex)(t, true).replace(/\$/g, '').replace(/\\([a-zA-Z]+|.)/g, '').replace(/\s{2,}/g, ' ') : t || '';   // LaTeX in abstracts → plain symbols
 const short = t => String(t).split(/ [—:(]|: /)[0].trim();
 
 // ---------------------------------------------------------------- data

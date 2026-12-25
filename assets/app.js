@@ -40,8 +40,8 @@ const A = (u, txt, cls = '') => safe(u || '') ? `<a class="${cls}" href="${href(
    leftover markdown/LaTeX noise is removed, and truncation never cuts through a link. */
 function rich(t, max = Infinity) {
   const normalize = t => RR.smooth(RR.normLinks(t).replace(/(\w)\(\[/g, '$1 ([')).replace(/\\(textbf|textit|emph|mathrm|mathbf)\{([^}]*)\}/g, '$2');
-  t = window.BookMath ? BookMath.preserve(t,normalize) : normalize(t);
-  const re = /\[([^\]]{1,200})\]\((https?:[^)\s]+)\)/g, strip = x => RR.tex(x, true).replace(/\*\*|__|\$/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/\s{2,}/g, ' ');
+  t = window.BookMath ? BookMath.preserve(RR.tex(t, true),normalize) : normalize(t);
+  const re = /\[([^\]]{1,200})\]\((https?:[^)\s]+)\)/g, strip = x => (RR.texPlain || RR.tex)(x, true).replace(/\*\*|__|\$/g, '').replace(/\\[a-zA-Z]+/g, '').replace(/\s{2,}/g, ' ');
   const clean = x => window.BookMath ? BookMath.preserve(x,strip) : strip(x);
   let out = '', vis = 0, last = 0, done = false, m;
   const bare = x => {   // leftover bare URLs, e.g. "(https://arxiv.org/html/…#bib.bib11)" → a short "[ref]" link instead of the raw address
@@ -53,7 +53,7 @@ function rich(t, max = Infinity) {
     }
     return h + esc(x.slice(i));
   };
-  const text = x => { if (done) return; x = clean(x); if (vis + x.length > max) { x = x.slice(0, Math.max(0, max - vis)).replace(/\s+\S*$/, '') + '…'; done = true; } vis += x.length; out += bare(x); };
+  const text = x => { if (done) return; x = clean(x); if (vis + x.length > max) { x = window.BookMath?.cut(x, Math.max(0, max - vis)) ?? x.slice(0, Math.max(0, max - vis)).replace(/\s+\S*$/, '') + '…'; done = true; } vis += x.length; out += bare(x); };
   while ((m = re.exec(t)) && !done) {
     text(t.slice(last, m.index)); last = re.lastIndex; if (done) break;
     const label = clean(m[1]), url = safe(m[2]);
@@ -523,7 +523,7 @@ function openDeck(it, push = true) {
   if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-book1:' : 'deck-v7:') + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-book2:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
@@ -729,7 +729,7 @@ async function enrich(it, dk) {
   await aiP;
   if (S.deck !== dk) return;
   if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
-  try { RR.cache.set((window.PaperAgents ? 'scholar-book1:' : 'deck-v7:') + it.id, {
+  try { RR.cache.set((window.PaperAgents ? 'scholar-book2:' : 'deck-v7:') + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
@@ -971,6 +971,7 @@ function paintProgress() {   // progress bar + counter only: the slide itself st
 }
 function show() {
   const dk = S.deck; if (!dk || !dk.ready) return;
+  window.BookMath?.about(dk);
   const { slides, i } = dk, st = $('#deckStage'), prev = st.querySelector('.slide')?.scrollTop || 0, same = st.dataset.i == i;
   st.dataset.direction=Number(st.dataset.i)>i?'back':'forward';
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
