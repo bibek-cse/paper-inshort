@@ -389,7 +389,7 @@ function card(it, why) {
       <button data-act="like" class="${liked ? 'on' : ''}" aria-label="Like">${liked ? '♥' : '♡'}</button>
       <button data-act="save" class="${saved ? 'on' : ''}" aria-label="Save">${saved ? '★' : '☆'}</button>
       <button data-act="share" aria-label="Share" title="Share">⤴</button>
-      <button data-act="ask" class="askmini" aria-label="Ask AI">✦</button>
+      <button data-act="ask" class="askmini" aria-label="Ask AI">✦${window.PaperAgents && it.type==='paper' ? ' Scholar' : ''}</button>
       ${src ? A(src.url, esc(({ 'ACM Digital Library': 'ACM DL', 'Publisher (DOI)': 'Publisher', 'NeurIPS Proceedings': 'NeurIPS', 'IET Digital Library': 'IET', 'AAAI Proceedings': 'AAAI', 'IJCAI Proceedings': 'IJCAI', 'CVF Open Access': 'CVF' })[src.label] || src.label) + ' ↗', 'srcbtn') : ''}
       <button data-act="open" class="open">Slides ▸</button>
     </div></article></section>`;
@@ -513,13 +513,15 @@ function openDeck(it, push = true) {
   if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get('deck-v7:' + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-deck:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
   dk.related.forEach(x => { S.extra[x.id] = x; });
   dk.loading = it.type === 'paper' && !cached; dk.hi = 0; RR.setFocus(it.id);
   S.deck = dk;
+  window.PaperAgents?.attach(dk);
+  if (window.PaperAgents) PaperAgents.external = openAsk;
   $('#proofOpen').hidden=it.type!=='paper';
   if (!S.profile.opened.includes(it.id)) { S.profile.opened = [...S.profile.opened, it.id].slice(-500); bump(it, 1); }
   const d = it.learn ? { label: LN.label(it), grad: LN.grad(it) } : D[it.domain] || D.cv;
@@ -680,7 +682,7 @@ async function enrich(it, dk) {
       } catch (e) { /* Original figure remains usable. */ }
     });
   });
-  const aiP = RR.hasLLM() && !it.slides && it.abstract
+  const aiP = !window.PaperAgents && RR.hasLLM() && !it.slides && it.abstract
     ? figP.then(fig => RR.aiSummary(it, fig?.method || '')).then(sum => {
         if (S.deck !== dk || !sum) return;
         dk.sum = sum;
@@ -694,7 +696,7 @@ async function enrich(it, dk) {
   await aiP;
   if (S.deck !== dk) return;
   if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
-  try { RR.cache.set('deck-v7:' + it.id, {
+  try { RR.cache.set((window.PaperAgents ? 'scholar-deck:' : 'deck-v7:') + it.id, {
     sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
@@ -705,11 +707,12 @@ function build() {
   const cover = { cover: true, title: it.title, text: sum.inshort || it.inshort || (it.learn && RR.cache.get('wk2:' + it.wiki, 24 * 30)?.easy) || '' };
   let body;
   if (isPaper) {
+    window.PaperAgents?.index(dk);
     const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
     if (dk.storyKey !== key) { dk.story = RR.story(it, sum, dk.fig, allPapers(), dk.text || null); dk.storyKey = key;
       const q = dk.story.slides.findIndex(x => x.type === 'quiz');   // keep the same quiz (and answer order) while slides load
       if (q >= 0) { if (dk.quiz) dk.story.slides[q] = dk.quiz; else dk.quiz = dk.story.slides[q]; } }
-    body = dk.story.slides;
+    body = window.PaperAgents?.prepare(dk, dk.story.slides) || dk.story.slides;
   } else {
     body = [...(sum.slides || []), ...(it.learn ? [] : foundationalConceptSlides(it))].map(s => s.arch || /^architecture/i.test(s.title) ? { ...s, arch: true } : /result/i.test(s.title) ? { ...s, results: true } : s);
     if (isPaper && !body.some(s => s.arch)) body.unshift({ arch: true, icon: '🏗️', title: 'Architecture', points: [] });
@@ -757,7 +760,7 @@ function build() {
   }
   dk.slides = slides; if (dk.i >= slides.length) dk.i = slides.length - 1;
 }
-function closeDeck(pop = true) { $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
+function closeDeck(pop = true) { window.PaperAgents?.close(); $('#proof').close(); $('#deck').classList.add('hidden'); $('#deckStage').replaceChildren(); S.deck = null; RR.setFocus(null); if (pop && location.hash.startsWith('#/r/')) history.back(); }
 function step(d) { if (!S.deck?.ready) return; const n = S.deck.slides.length, j = S.deck.i + d; if (j < 0) return; if (j >= n) return closeDeck(); S.deck.i = j; S.deck.hi = Math.max(S.deck.hi || 0, j); show(); }
 const ul = a => a?.length ? `<ul>${a.map(p => `<li>${rich(p)}</li>`).join('')}</ul>` : '';
 const flow = a => MethodView.render(a);
@@ -877,7 +880,7 @@ function archSlide(s, num) {
     }
   }
   const paper=it.type==='paper';
-  const diagram=paper?MethodView.paper(s,it):flow(s.flow);
+  const diagram=paper?(window.PaperAgents?.outline(dk) || MethodView.paper(s,it)):flow(s.flow);
   const source=paper?A(it.pdf || RR.readUrl(it),it.pdf?'Open PDF':'View paper','methodSource'):'';
   const tools=paper?'<div class="methodTools"><button data-proof>Check evidence</button>'+source+'</div>':'';
   const summary=fig?'<details class="methodExtra"><summary>View method outline</summary>'+diagram+'</details>':diagram;
@@ -936,6 +939,7 @@ function show() {
   const { slides, i } = dk, st = $('#deckStage'), prev = st.querySelector('.slide')?.scrollTop || 0, same = st.dataset.i == i;
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
+  if (window.PaperAgents && dk.it.type==='paper' && sl) PaperAgents.action(sl, slides[i]);
   st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => {
     const wrap=im.closest('.figimgs,.ffwrap');im.remove();
     if(!wrap||!wrap.isConnected||wrap.querySelector('img'))return;
@@ -946,13 +950,14 @@ function show() {
       sl.querySelector('.ff-hint')?.remove();
       const label=sl.querySelector('.methodKicker,.ff-kicker');
       if(label)label.textContent='Method overview';
-      box.outerHTML=MethodView.paper(arch,dk.it);
+      box.outerHTML=window.PaperAgents?.outline(dk) || MethodView.paper(arch,dk.it);
     }else wrap.remove();
   }, { once: true }));
   paintProgress();
 }
 function onStageClick(e) {
   const dk = S.deck; if (!dk) return;
+  if(e.target.closest('[data-scholar]') && window.PaperAgents) return PaperAgents.open(dk,e.target.closest('[data-scholar]').dataset.scholar);
   if(e.target.closest('[data-proof]'))return PaperEvidence.open(dk);
   if(e.target.closest('.methodMap,.methodExtra,.methodNote'))return;
   const vb = e.target.closest('[data-venue]'); if (vb) return showVenue(vb.dataset.venue);
@@ -1145,7 +1150,10 @@ function onFeedClick(e) {
   else if (a === 'like') { const on = !P.liked.includes(it.id); P.liked = on ? [...P.liked, it.id] : P.liked.filter(x => x !== it.id); if (on) { bump(it, 3); toast('Tuning For You…'); } saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '♥' : '♡'; }
   else if (a === 'save') { const on = !P.saved[it.id]; if (on) { P.saved[it.id] = { ...it, abstract: (it.abstract || '').slice(0, 1500) }; bump(it, 2); } else delete P.saved[it.id]; saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? 'Saved' : 'Removed'); if (on && it.type === 'paper') keepOffline(it).catch(() => {}); }
   else if (a === 'share') share(it);
-  else if (a === 'ask') openAsk(it);
+  else if (a === 'ask') {
+    if (window.PaperAgents && it.type==='paper') { openDeck(it); PaperAgents.open(S.deck); }
+    else openAsk(it);
+  }
 }
 /* Search: results appear while you type (debounced), tap one → its slides open straight away */
 const SUGGEST = ['image generation', 'deepfake detection', 'image watermarking', 'voice anti-spoofing', 'forgery localization', 'face recognition', 'signature verification', 'vision-language model'];
@@ -1382,7 +1390,7 @@ function wire() {
   feed.addEventListener('touchcancel', () => { pullY = null; pullReady = false; if (!pullBusy) pullShow(0, 'Pull to refresh'); }, {passive:true});
 
   $('#deckClose').addEventListener('click', () => closeDeck());
-  $('#deckAsk').addEventListener('click', () => { if (S.deck) openAsk(S.deck.it); });
+  $('#deckAsk').addEventListener('click', () => { if (S.deck) { if (window.PaperAgents && S.deck.it.type==='paper') PaperAgents.open(S.deck); else openAsk(S.deck.it); } });
   $('#deckShare').addEventListener('click', () => { if (S.deck) share(S.deck.it); });
   $('#askSheet').addEventListener('click', onAskClick);
   $('#venueSheet').addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.classList.add('hidden'); }); $('#deckPrev').addEventListener('click', () => step(-1)); $('#deckNext').addEventListener('click', () => step(1));

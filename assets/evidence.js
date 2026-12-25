@@ -63,6 +63,9 @@ window.PaperEvidence=(()=>{
     const paper=dk.it, heading=make('h3','Paper evidence'), close=make('button','Close','ghost');
     const bar=make('div','','sheet-head');bar.append(heading,close);
     const info=make('p','','proofState'),tools=make('div','','proofTools'),query=make('input'),cards=make('div');
+    const analyze=make('button','Open in Scholar');
+    analyze.hidden=true;
+    if(window.PaperAgents)tools.append(analyze);
     const from=make('p',paper.title,'proofTitle');
     const ai=make('button','Select evidence with AI'),pdf=make('button','Read PDF'),file=make('input');
     const library=make('label','Choose local PDF');
@@ -72,7 +75,7 @@ window.PaperEvidence=(()=>{
     const doc=make('div','','sheet-card');tools.append(pdf,library);doc.append(bar,from,tools,info,query,note,ai,cards);
     dlg.replaceChildren(doc);dlg.showModal();close.onclick=()=>dlg.close();
     let url='',rows=[],selection=[],gen=0,local='',mode='';
-    function dispose(){current?.abort();if(local)URL.revokeObjectURL(local);local='';gen++;}
+    function dispose(){analyze.hidden=true;analyze.onclick=null;current?.abort();if(local)URL.revokeObjectURL(local);local='';gen++;}
     dlg.onclose=dispose;
     const excerpt=(x,label)=>{
       const card=make('article'),h=make('b',label),quote=make('p',x.sentence);
@@ -129,6 +132,13 @@ window.PaperEvidence=(()=>{
         const {pages,total}=await readPDF(bytes,(i,n)=>info.textContent='Reading page '+i+' of '+n,signal);
         if(signal.aborted||!dlg.open)throw Error();
         if(f)local=URL.createObjectURL(f);
+        if(window.PaperAgents){
+          analyze.hidden=false;
+          analyze.onclick=()=>{
+            dlg.close();
+            PaperAgents.pdf(pages,f||null,source,paper.title);
+          };
+        }
         from.textContent=f?'Local document · '+f.name:paper.title;
         index(pages,local||source,(f?'Local file · '+f.name+' · ':'')+pages.length+' of '+total+' PDF pages processed');
       }catch{

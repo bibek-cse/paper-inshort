@@ -1,0 +1,41 @@
+.brand small,#stable{font:700 12px var(--sans);background:var(--tint);border:1px solid var(--ring);color:var(--focus);padding:5px 7px;border-radius:10px;text-decoration:none;letter-spacing:0}
+#stable{padding:9px;color:var(--ink);white-space:nowrap}
+.actions .askmini{font:700 12px var(--sans)!important;color:var(--focus)!important;background:var(--tint);padding:10px 6px}
+.actions{gap:2px}
+.scAction,#scholar button,#scholar a{display:inline-flex;align-items:center;justify-content:center;background:var(--tint);color:var(--focus);border:1px solid var(--ring);border-radius:12px;font:650 13px/1.35 var(--sans);min-height:42px;padding:9px 12px;text-decoration:none;cursor:pointer}
+.scAction{margin:8px 0;flex:none;align-self:flex-start}
+#scholar{position:fixed;inset:0;margin:auto;padding:0;width:min(680px,100vw);max-width:100vw;height:min(900px,96dvh);max-height:100dvh;overflow:hidden;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:24px;text-align:left;overscroll-behavior:contain;box-sizing:border-box;font:15px/1.55 var(--sans)}
+#scholar[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+#scholar::backdrop{background:#050914b8;backdrop-filter:blur(6px)}
+#scholar header{padding:16px 18px 10px;background:linear-gradient(135deg,var(--tint),var(--bg))}
+#scholar h2{display:inline-block;font-size:21px;margin:6px 0;color:var(--focus)}
+#scholar header button{float:right}
+#scholar p{margin:6px 0;overflow-wrap:anywhere}
+#scholar header p{font-weight:650;line-height:1.35;clear:both;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#scholar small{font-size:12px;color:var(--mint);font-weight:650}
+#scholar nav,#scholar footer,#scholar form{display:flex;gap:5px;padding:8px 12px;overflow:auto;border-bottom:1px solid var(--line)}
+#scholar nav button{flex:1;border-color:transparent;background:transparent;color:var(--mute);padding:6px}
+#scholar button[aria-pressed=true],#scholar form button{background:var(--ink);color:var(--bg)}
+#scholar section{overflow-y:auto;padding:0 16px 22px;overscroll-behavior:contain}
+#scholar h3{font:700 17px var(--sans);margin:20px 0 8px}
+#scholar article,#scholar details{background:var(--panel);border:1px solid var(--line);padding:13px;border-radius:15px;margin:9px 0}
+#scholar summary{cursor:pointer;font-weight:600}
+#scholar article p{margin-bottom:0}
+#scholar img{width:100%;background:white;border-radius:10px}
+.scScroll{overflow-x:auto;margin:10px 0}
+#scholar table{font-size:13px;border-collapse:collapse}
+#scholar th,#scholar td{padding:4px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+#scholar td button{padding:6px}
+#scholar footer{justify-content:space-around;border-top:1px solid var(--line);padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#scholar form{padding:16px 0}
+#scholar input{min-width:0;flex:1;font-size:16px;padding:10px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+#scholar section>div>button{margin-top:10px;text-align:left}
+@media(max-width:550px){
+ #scholar{border:0;height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top)}
+ #scholar nav,#scholar footer{gap:1px;padding-inline:4px}
+ #scholar nav button,#scholar footer>*{font-size:12px!important;padding-inline:5px!important}
+ .actions button:not(.open){padding-inline:6px}
+ .status{display:none!important}
+}
+@media(max-width:370px){.actions .srcbtn{display:none}.brand{font-size:16px}.brandlogo{display:none}#btnInstall{display:none}}
+@media(max-width:550px){.topsearch{margin-top:16px}.actions{flex-wrap:wrap}.actions .open{white-space:nowrap}}
