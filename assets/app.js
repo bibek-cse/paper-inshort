@@ -819,10 +819,10 @@ function slideHTML(s, i, n) {
         <p class="hint small">Live from OpenAlex related works${dk.s2?.s2id ? ' + Semantic Scholar recommendations' : ''} · tap one to open its slides</p>`}</div>`;
   }
   if (s.type === 'figfull') {
-    const g = s.fig, srcs = (g.srcs || [g.src]).map(u => dk.crops[u] || u), open = !!dk.capOpen;
-    return `<div class="slide figfull">${num}<div class="ff-kicker">${esc(s.kicker)} <span>· Fig. ${g.n} of ${dk.fig.figs.length}</span></div>
+    const g = s.fig, srcs = (g.srcs || [g.src]).map(u => dk.crops[u] || u), open = dk.capOpen===g.n;
+    return `<div class="slide figfull">${num}<div class="ff-kicker">${esc(s.kicker)} <span>· Figure ${g.n}</span></div>
       <div class="ffwrap n${Math.min(srcs.length, 4)}">${srcs.map(u => `<img src="${esc(u)}" alt="Figure ${g.n}" referrerpolicy="no-referrer" decoding="async" data-zoom="${g.n}">`).join('')}</div>
-      <p class="ff-hint">⤢ tap to enlarge &amp; swipe all figures · ⟲ rotate phone for wide figures</p>
+      <p class="ff-hint">Tap to enlarge · Swipe to browse</p>
       <div class="ff-cap ${open ? 'open' : ''}" data-cap><b>Figure ${g.n}.</b> ${rich(g.caption)}${s.note ? `<span class="ff-note"><b>In the text:</b> ${rich(s.note)}</span>` : ''}</div>
       <p class="hint small">${open ? '' : 'Tap caption to expand · '}Source: ${A(RR.sourceOf(it).url, esc(cite(it)), 'cite')}</p></div>`;
   }
@@ -915,13 +915,13 @@ function srcSlide(num) {
   const dk = S.deck, it = dk.it, ax = it.arxiv || dk.s2?.arxiv, src = it.type === 'paper' ? RR.sourceOf(it) : { label: 'Source', url: it.url };
   const bib = `${it.authors}. "${it.title}." ${it.venue || ''}${it.year ? ', ' + it.year : ''}.${it.doi ? ' doi:' + it.doi : ''}`;
   const prov = [['Paper record', it.src ? `${it.src} (${it.src === 'Crossref' ? 'api.crossref.org' : 'api.openalex.org'})` : it.classic ? 'hand-curated' : 'curated'],
-    ['Published at', src.label], ['Summary', dk.sum.by || '—'], ['Figures', dk.fig ? (dk.fig.html.includes('ar5iv') ? 'ar5iv (arXiv full text)' : 'arXiv HTML full text') : 'not available openly'],
+    ['Published at', src.label], ['Summary', dk.sum.by || '—'], ['Figures', dk.fig?.html ? (dk.fig.html.includes('ar5iv') ? 'ar5iv (arXiv full text)' : 'arXiv HTML full text') : 'not available openly'],
     ['TL;DR / arXiv link', dk.s2 ? 'Semantic Scholar' : '—']];
   return `<div class="slide">${num}<h3><span class="ico">📄</span>Original paper</h3>
     ${it.type === 'paper' ? `<div class="cite-box"><span>[1]</span> <span id="bib">${esc(bib)}</span> <button data-copy>Copy</button></div>` : ''}
     <div class="src-btns">
       ${A(RR.readUrl(it) || src.url, `${RR.campus.on && !it.oa ? '🎓 ' : ''}Read on ${esc(src.label)} ↗`, 'primary')}
-      ${A(it.pdf, 'Open-access PDF ↓')}${ax ? A('https://arxiv.org/abs/' + ax, 'arXiv version ↗') : ''}${dk.fig ? A(dk.fig.html, 'Full text with figures ↗') : ''}
+      ${A(it.pdf, 'Open-access PDF ↓')}${ax ? A('https://arxiv.org/abs/' + ax, 'arXiv version ↗') : ''}${dk.fig?.html ? A(dk.fig.html, 'Full text with figures ↗') : ''}
       ${A(it.code, 'Code ⌥')}
       <button class="ask-wide" data-ask>✦ Ask ChatGPT / Claude / Gemini about this paper</button>
     </div>
@@ -941,6 +941,7 @@ function paintProgress() {   // progress bar + counter only: the slide itself st
 function show() {
   const dk = S.deck; if (!dk || !dk.ready) return;
   const { slides, i } = dk, st = $('#deckStage'), prev = st.querySelector('.slide')?.scrollTop || 0, same = st.dataset.i == i;
+  st.dataset.direction=Number(st.dataset.i)>i?'back':'forward';
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
   if (window.PaperAgents && dk.it.type==='paper' && sl) PaperAgents.action(sl, slides[i]);
@@ -948,18 +949,24 @@ function show() {
     Reader.decorate(sl,dk);
     if(same)sl.scrollTop=prev;
   }
+  st.querySelectorAll('.ffwrap,.figimgs').forEach(Reader.fitPanels);
   st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => {
     const wrap=im.closest('.figimgs,.ffwrap');im.remove();
+    if(wrap)Reader.fitPanels(wrap);
     if(!wrap||!wrap.isConnected||wrap.querySelector('img'))return;
     const arch=dk.slides.find(s=>s.arch);
     if(arch && (sl.classList.contains('arch')||slides[i]?.fig?.n===dk.fig?.arch?.n)){
       const box=wrap.closest('.figbox')||wrap;
       sl.querySelector('.methodExtra')?.remove();
       sl.querySelector('.ff-hint')?.remove();
-      const label=sl.querySelector('.methodKicker,.ff-kicker');
+      const label=sl.querySelector('.methodKicker,.figureTitle');
       if(label)label.textContent='Method overview';
       box.outerHTML=window.PaperAgents?.outline(dk) || MethodView.paper(arch,dk.it);
-    }else wrap.remove();
+    }else{
+      wrap.remove();
+      const hint=sl.querySelector('.ff-hint');
+      if(hint)hint.textContent='Figure unavailable. Open the source below to inspect the original.';
+    }
   }, { once: true }));
   paintProgress();
 }
@@ -974,7 +981,7 @@ function onStageClick(e) {
   if (z) return openLightbox(+(z.dataset.n || z.dataset.zoom) || 0, z.src);
   const f = e.target.closest('[data-fig]'); if (f) { dk.figSel = dk.fig.figs.find(g => g.n === +f.dataset.fig); dk.explain = null; return show(); }
   const rel = e.target.closest('[data-rel]'); if (rel) { const r = S.extra[rel.dataset.rel] || findItem(rel.dataset.rel); if (r) openDeck(r); return; }
-  if (e.target.closest('[data-cap]')) { dk.capOpen = !dk.capOpen; return show(); }
+  if (e.target.closest('[data-cap]')) { const n=dk.slides[dk.i].fig?.n; dk.capOpen=dk.capOpen===n?null:n; return show(); }
   if (e.target.closest('[data-retry]')) { RR.resetDown(); dk.fig = undefined; dk.text = undefined; dk.busy = false; dk.loading = true; build(); show(); enrich(dk.it, dk); return; }
   if (e.target.closest('[data-ask]')) return openAsk(dk.it);
   if (e.target.closest('[data-explain]')) return doExplain();
@@ -988,8 +995,9 @@ function onStageClick(e) {
 const LB = { list: [], i: 0, zoom: 1 };
 function openLightbox(n, fallbackSrc) {
   const dk = S.deck, figs = dk?.fig?.figs || [];
-  LB.list = figs.length ? figs.map(g => ({ src: dk.crops[g.src] || g.src, cap: `Figure ${g.n}. ${g.caption}`, n: g.n })) : [{ src: fallbackSrc, cap: '', n: 0 }];
-  LB.i = Math.max(0, LB.list.findIndex(x => x.n === n)); LB.zoom = 1; drawLightbox(); $('#zoom').classList.remove('hidden');
+  LB.list = figs.length ? figs.flatMap(g => (g.srcs?.length?g.srcs:[g.src]).map(u=>({ src:dk.crops[u]||u,cap:`Figure ${g.n}. ${g.caption}`,n:g.n }))) : [{src:fallbackSrc,cap:'',n:0}];
+  const hit=LB.list.findIndex(x=>x.n===n && x.src===fallbackSrc);
+  LB.i = hit>=0?hit:Math.max(0,LB.list.findIndex(x=>x.n===n)); LB.zoom = 1; drawLightbox(); $('#zoom').classList.remove('hidden');
 }
 function drawLightbox() {
   const z = $('#zoom'), it = S.deck?.it, cur = LB.list[LB.i];
@@ -1288,7 +1296,7 @@ function onSettingsClick(e) {
   if(choice){
     const version=choice.dataset.version;
     try{localStorage.setItem('pis.reader',version);}catch{}
-    if(choice.getAttribute('aria-pressed')!=='true')location.replace((version==='2'?'./v2.html':'./')+location.hash);
+    if(choice.getAttribute('aria-pressed')!=='true')location.replace((version==='2'?'./':'./classic.html')+location.hash);
     return;
   }
   if (t.id === 'installBtn') { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; renderSettings(); }); return; }
@@ -1529,9 +1537,7 @@ async function init() {
 }
 let preferred;
 try{preferred=localStorage.getItem('pis.reader');}catch{}
-if(preferred==='2'&&!window.PaperAgents&&!location.pathname.endsWith('v2.html')){
-  location.replace('./v2.html'+location.search+location.hash);
-}else if(preferred==='1'&&window.PaperAgents&&new URLSearchParams(location.search).get('source')==='pwa'){
-  location.replace('./'+location.hash);
+if(preferred==='1'&&window.PaperAgents){
+  location.replace('./classic.html'+location.search+location.hash);
 }else init();
 })();

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- PaperInShot · Copyright (c) 2026 Bibek (GitHub: bibek-cse). All rights reserved. See LICENSE. -->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PaperInShot — top-venue papers in 60 seconds</title>
+<meta name="description" content="Live, Inshorts-style slides of A*/A/B and IEEE/ACM Transactions papers on deepfakes, biometrics, watermarking and computer vision, with original architecture figures.">
+<meta name="theme-color" content="#0d0f14">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https:; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'; manifest-src 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="author" content="Bibek (bibek-cse)">
+<meta name="copyright" content="© 2026 Bibek (bibek-cse). All rights reserved.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PaperInShot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="stylesheet" href="assets/style.css?v=20261224r">
+<link rel="stylesheet" href="assets/jobs.css?v=20261224r">
+<link rel="stylesheet" href="assets/mobile.css?v=20261224r">
+<link rel="stylesheet" href="assets/design.css?v=20261224r">
+<style>@media(max-width:480px){.top #btnInstall{display:none}.brand{font-size:16px}}</style>
+<link rel="stylesheet" href="assets/reader.css?v=story2">
+</head>
+<body data-section="foryou">
+<header class="top">
+  <div class="brand"><img src="assets/icons/icon-96.png" class="brandlogo" alt="" width="28" height="28">Paper<b>InShot</b></div>
+  <div class="status" id="status"><i class="dot"></i><span id="statusText">connecting…</span></div>
+  <div class="top-actions">
+    <button class="inst-btn hidden" id="btnInstall" aria-label="Install the app">⤓ Install</button>
+    <button class="icon-btn" id="btnRefresh" aria-label="Refresh">⟳</button>
+    <button class="icon-btn" id="btnSettings" aria-label="Settings">⚙</button>
+  </div>
+  <button class="topsearch" id="btnSearch" type="button" aria-label="Search papers"><span>⌕</span>Search papers, topics, venues…</button>
+  <nav class="tabs" id="tabs">
+    <button data-tab="foryou" class="on">For You</button>
+    <button data-tab="paper">Papers</button>
+    <button data-tab="jobs">Jobs <span id="jobCount" hidden></span></button>
+    <button data-tab="venue">Venues</button>
+    <button data-tab="deadline">Deadlines</button>
+    <button data-tab="sota">Benchmarks</button>
+    <button data-tab="concept">Concepts</button>
+    <button data-tab="saved">Library</button>
+  </nav>
+  <div class="chips" id="domainChips"></div>
+</header>
+<nav id="dock" aria-label="Main"><button data-go="foryou" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>Home</button><button data-go="discover" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 .01 0M16 8l-2.6 5.4L8 16l2.6-5.4Z"/></svg>Discover</button><button data-go="saved" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5Z"/></svg>Library</button><button data-go="jobs" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v14H3ZM8 7V3h8v4M3 12q9 4 18 0M12 12v4"/></svg>Jobs</button><button data-go="profile" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a4 4 0 1 0 .01 0M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg>Profile</button></nav>
+<dialog id="explore"><div class="sheet-card"><div class="sheet-head"><h3>Discover</h3><button class="ghost" data-close>Close</button></div><div class="choices">
+<button data-go="paper">Research papers</button><button data-go="concept">Concepts</button><button data-go="sota">Benchmarks</button><button data-go="venue">Venues</button><button data-go="deadline">Deadlines</button><button data-go="search">Search</button></div></div></dialog>
+<dialog id="proof" aria-label="Paper evidence"></dialog>
+
+<div id="banner" class="banner hidden"></div>
+<main id="feed" class="feed" aria-live="polite"></main>
+
+<section id="deck" class="deck hidden" aria-modal="true" role="dialog">
+  <div class="deck-progress" id="deckProgress"></div>
+  <div class="deck-head">
+    <span id="deckDomain" class="pill"></span>
+    <span class="deck-tools"><button class="ask-btn" id="proofOpen">Evidence</button><button class="icon-btn" id="deckShare" aria-label="Share this paper"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V3m-5 5 5-5 5 5M4 13v8h16v-8"/></svg></button><button class="ask-btn" id="deckAsk" aria-label="Ask AI about this paper">✦ Ask AI</button><button class="icon-btn" id="deckClose" aria-label="Close">✕</button></span>
+  </div>
+  <nav id="chapters" aria-label="Slide sections"></nav>
+  <div class="deck-stage" id="deckStage"></div>
+  <div class="deck-nav">
+    <button id="deckPrev" aria-label="Previous slide">‹</button>
+    <div class="readingPosition"><span id="deckCount"></span><span id="upcoming"></span></div>
+    <button id="deckNext" aria-label="Next slide">›</button>
+  </div>
+</section>
+
+<div id="zoom" class="zoom hidden" role="dialog" aria-label="Figure viewer">
+  <div class="lb-top"><span class="lb-count"></span><span class="lb-tools"><button data-lb="out" aria-label="Zoom out">−</button><button data-lb="in" aria-label="Zoom in">+</button><button data-lb="close" aria-label="Close">✕</button></span></div>
+  <div class="lb-stage"><img alt="" referrerpolicy="no-referrer"></div>
+  <button class="lb-nav lb-prev" data-lb="prev" aria-label="Previous figure">‹</button><button class="lb-nav lb-next" data-lb="next" aria-label="Next figure">›</button>
+  <div class="lb-bottom"><div class="lb-dots"></div><p class="lb-cap"></p><a class="lb-src cite" target="_blank" rel="noopener noreferrer"></a></div>
+</div>
+
+<section id="venueSheet" class="sheet hidden" aria-label="Venue details"><div class="sheet-card" id="venueBody"></div></section>
+
+<section id="askSheet" class="sheet hidden" aria-label="Ask an AI about this paper">
+  <div class="sheet-card" id="askBody"></div>
+</section>
+
+<section id="searchSheet" class="sheet full hidden" aria-label="Search">
+  <div class="sheet-card">
+    <form id="searchForm" class="sform"><button type="button" class="icon-btn" data-close aria-label="Back">‹</button><input id="searchInput" type="search" maxlength="200" placeholder="Search papers, e.g. image generation" autocomplete="off" enterkeyhint="search"><button type="submit">Search</button></form>
+    <div id="searchResults" class="mini-list"></div>
+  </div>
+</section>
+
+<section id="shareSheet" class="sheet hidden" aria-label="Share"><div class="sheet-card" id="shareBody"></div></section>
+
+<section id="settingsSheet" class="sheet hidden">
+  <div class="sheet-card" id="settingsBody"></div>
+</section>
+
+<section id="diskSheet" class="sheet hidden" role="dialog" aria-label="Save papers to the SD card">
+  <div class="sheet-card">
+    <div class="sheet-head"><h3>Save papers to your SD card?</h3></div>
+    <p>Every paper you open is already saved inside the app for offline reading. You can also copy them to a folder on your SD card. After the app is closed, Android asks again the next time you copy.</p>
+    <ol class="steps"><li>Tap the button below.</li><li>Open the menu ☰ and pick your <b>SD card</b>.</li><li>Create a folder, for example “PaperInShot”, and tap <b>Use this folder</b>.</li><li>Tap <b>Allow</b>.</li></ol>
+    <button class="install-btn" data-disk="choose">📁 Choose folder</button>
+    <button class="ghost wide" data-close>Not now</button>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+<div id="copyGuard" class="copy-guard hidden"></div>
+<script src="assets/vendor/js-yaml.min.js?v=20261224r"></script>
+<script src="assets/venues.js?v=20261224r"></script>
+<script src="assets/api.js?v=story2"></script>
+<script src="assets/learn.js?v=20261224r"></script>
+<script src="assets/store.js?v=20261224r"></script>
+<script src="assets/story.js?v=20261224r"></script>
+<script src="assets/venue.js?v=20261224r"></script>
+<script src="assets/jobs.js?v=20261224r"></script>
+<script src="assets/library.js?v=20261224r"></script>
+<script src="assets/evidence.js?v=20261224r"></script>
+<script src="assets/method.js?v=20261224r"></script>
+<script src="assets/reader.js?v=story2"></script>
+<script src="assets/app.js?v=story2"></script>
+</body>
+</html>

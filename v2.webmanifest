@@ -1,7 +1,7 @@
 {
   "id": "./v2.html",
-  "name": "PaperInShot v2 · Scholar",
-  "short_name": "InShot v2",
+  "name": "PaperInShot",
+  "short_name": "PaperInShot",
   "description": "Live slides of A*/A/B and IEEE/ACM papers on deepfakes, biometrics, watermarking, forensics and CV. © 2026 Bibek (bibek-cse).",
   "start_url": "./v2.html?source=pwa",
   "scope": "./",

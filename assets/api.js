@@ -703,7 +703,7 @@ function parseHTML(html, id, root) {
   const base = root || `https://arxiv.org/html/${id}${ver}/`, figs = [];
   doc.querySelectorAll('figure.ltx_figure').forEach(fg => {
     if (fg.parentElement?.closest('figure.ltx_figure')) return;
-    const imgs = [...fg.querySelectorAll('img')].map(i => RR.safeUrl(RR.fixFigUrls(new URL(i.getAttribute('src') || '', base).href))).filter(Boolean);
+    const imgs = [...fg.querySelectorAll('img:not(figcaption img)')].map(i => RR.safeUrl(RR.fixFigUrls(new URL(i.getAttribute('src') || '', base).href))).filter(Boolean);
     const cap = fg.querySelector(':scope > figcaption') || fg.querySelector('figcaption');
     if (!imgs.length || !cap) return;
     const t = mdText(cap, base), n = +(t.match(/(?:Figure|Fig\.)\s*(\d+)/i) || [])[1];

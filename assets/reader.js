@@ -26,6 +26,16 @@ window.Reader=(()=>{
     '2110.01200':'A synthetic voice might sound convincing overall. What do its frequency patterns and timing reveal together?'
   };
   // Small interactive examples illustrate concepts. They never replace a source figure.
+  const problemTitles={
+    '2411.07231':'One picture can carry several messages',
+    '2401.17264':'A single edited phrase can change the story',
+    '2303.15435':'A signature can start inside the generator',
+    '2212.10957':'A convincing edit can leave a noise mismatch',
+    '2302.10174':'New generators can fool familiar detectors',
+    '1901.08971':'Compression changes the clues',
+    '1801.07698':'Different views, same identity',
+    '2110.01200':'A voice leaves clues in both timing and frequency'
+  };
   const demos={
     '2411.07231':['Regions','Show messages','Two pictures share a canvas. The extractor looks for a separate message in each region.','Photo A','Photo B','Mark A','Mark B','A whole-image label would lose the boundary between these messages.'],
     '2401.17264':['Speech','Find the mark','One phrase in this example comes from a generator that adds an AudioSeal watermark.','First phrase','Next phrase','No mark','Marked','An unmarked phrase could still be synthetic. This test looks for a specific watermark.'],
@@ -88,7 +98,9 @@ window.Reader=(()=>{
     const active=bar.children[dk.i];
     if(!active)return;
     for(const el of bar.children)el.setAttribute('aria-current',el===active?'step':'false');
-    bar.scrollLeft=active.offsetLeft-(bar.clientWidth-active.offsetWidth)/2;
+    const x=active.offsetLeft-(bar.clientWidth-active.offsetWidth)/2;
+    bar.scrollTo({left:x,behavior:dk.lastSection!=null&&dk.lastSection!==dk.i&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+    dk.lastSection=dk.i;
     document.querySelector('#deckPrev').disabled=dk.i===0;
     const next=document.querySelector('#deckNext');
     next.textContent=dk.i===names.length-1?'✓':'→';
@@ -135,20 +147,83 @@ window.Reader=(()=>{
     [/segment|locali[sz]/i,'How precise is the location?','Finding the right image is only the first step. Compare predicted regions with reference masks and check small regions separately.'],
     [/transformer|attention|language model/i,'What does the extra computation buy?','Check whether models used the same input length, training data and compute budget. A larger model can change the comparison.']
   ];
+  // Multi-image figures can include legend symbols. Keep all originals, but only
+  // give the selected panel the large canvas. Never crop or stretch the artwork.
+  function fitPanels(wrap){
+    const images=[...wrap.querySelectorAll('img[data-zoom]')];
+    if(wrap.nextElementSibling?.matches('.panelPicker'))wrap.nextElementSibling.remove();
+    wrap.classList.add('panelCanvas');
+    if(images.length<=1){if(images[0])images[0].hidden=false;return;}
+    const rail=make('div','panelPicker');
+    rail.setAttribute('role','group');rail.setAttribute('aria-label','Figure panels');
+    let chosen=false;
+    function select(i){
+      images.forEach((img,j)=>{
+        img.hidden=j!==i;
+        rail.children[j].setAttribute('aria-pressed',String(i===j));
+      });
+    }
+    function auto(){
+      if(chosen||!rail.isConnected||!images.every(im=>im.complete))return;
+      const area=im=>im.naturalWidth*im.naturalHeight;
+      const largest=images.reduce((a,b)=>area(a)>=area(b)?a:b);
+      if(area(largest)>area(images[0])*5)select(images.indexOf(largest));
+    }
+    images.forEach((img,i)=>{
+      const b=make('button','');
+      b.setAttribute('aria-label','Show panel '+(i+1)+' of '+images.length);
+      const thumb=img.cloneNode(false);
+      thumb.removeAttribute('data-zoom');thumb.removeAttribute('data-n');thumb.alt='';thumb.hidden=false;
+      b.append(thumb,make('span','',String(i+1)));
+      b.onclick=()=>{chosen=true;select(i);};
+      rail.append(b);if(!img.complete)img.addEventListener('load',auto,{once:true});
+    });
+    wrap.after(rail);select(0);auto();
+  }
+  function opening(it,code){
+    if(examples[code])return examples[code];
+    const title=String(it.title||'').trim();
+    if(title.endsWith('?'))return '';
+    const prompt=prompts.find(([pattern])=>pattern.test(title));
+    if(prompt)return prompt[1];
+    const name=RR.methodName(it);
+    if(name&&name!=='this paper'&&name.length<30)return 'What changes when researchers use '+name+'?';
+    if(/survey|review/i.test(title))return 'Where do the studies agree, and what is still open?';
+    if(/benchmark|dataset/i.test(title))return 'What can this dataset reveal that earlier tests missed?';
+    return 'What problem are the authors trying to solve?';
+  }
+  function figureTitle(s,it){
+    const caption=String(s.fig?.caption||'').replace(/\s+/g,' ').trim();
+    const first=caption.split(/(?:[.!?]\s+|\s+\([aA]\)\s*)/)[0].replace(/[.:]$/,'');
+    if(first.length>=6&&first.length<=85&&!/[$\\]/.test(first)&&!/^overview$/i.test(first))return first;
+    const name=RR.methodName(it);
+    const topic=name&&name!=='this paper'?name:'the method';
+    if(/ablation/i.test(caption))return 'Which parts make a difference?';
+    if(/comparison|performance|results/i.test(caption))return 'How do the results compare?';
+    if(/pipeline|architecture|framework|overview/i.test(caption))return 'How does '+topic+' work?';
+    return 'Figure '+s.fig.n+' · '+String(it.title||'').split(':')[0].slice(0,66);
+  }
   function decorate(sl,dk){
     const s=dk.slides[dk.i],it=dk.it,kind=label(s);
     const color=s.results||s.table||s.type==='stats'?'mint':s.arch||s.type==='figfull'||s.learn==='steps'?'focus':s.type==='quiz'||s.short==='Example'?'amber':'accent';
     sl.dataset.tone=color;
+    if(it.type==='paper')sl.dataset.shade=dk.i%2?'light':'dark';
     const strip=make('div','storyMark');
-    strip.append(make('span','storyIndex',String(dk.i+1).padStart(2,'0')),make('span','storyKind',s.note?'Reading notes':s.cover?(it.type==='paper'?'Paper brief':it.type==='idea'?'Research idea':'Concept brief'):kind),art(it.domain));
+    strip.append(make('span','storyIndex',String(dk.i+1).padStart(2,'0')),make('span','storyKind',s.type==='figfull'?'Original figure '+s.fig.n:s.note===true?'Reading notes':s.cover?(it.type==='paper'?'Paper brief':it.type==='idea'?'Research idea':'Concept brief'):kind),art(it.domain));
     sl.prepend(strip);
     const code=String(it.id).replace('arxiv-','');
-    if(s.short==='Problem'&&examples[code])sl.querySelector('h3')?.after(note('Imagine this',examples[code]));
+    if(s.type==='figfull'){
+      const title=make('h3','figureTitle',figureTitle(s,it));
+      sl.querySelector('.ff-kicker')?.replaceWith(title);
+    }
+    if(s.short==='Problem'&&problemTitles[code])sl.querySelector('h3').textContent=problemTitles[code];
     if(s.short==='Example'&&demos[code])sl.append(demo(demos[code]));
     if(s.cover){
       const lead=sl.querySelector(':scope > p:not(.hint,.cover-auth,.cover-inst,.readst)');
       if(lead?.textContent.trim())lead.classList.add('storyLead');else lead?.remove();
       if(it.type==='paper'){
+        const hook=opening(it,code);
+        if(hook&&hook!==s.text)sl.querySelector('h3')?.after(make('p','openingHook',hook));
         const info=make('details','readNote credits');
         info.append(make('summary','','Authors & publication details'));
         for(const n of sl.querySelectorAll(':scope > .cover-auth,:scope > .cover-inst,:scope > .hint'))info.append(n);
@@ -191,10 +266,12 @@ window.Reader=(()=>{
     const copy=Array.from(sl.children).filter(x=>!x.matches('.storyMark,.readNote,.scAction')).map(x=>x.textContent).join(' ');
     const gloss=terms.find(([re])=>re.test(copy));
     if(gloss&&!s.cover&&s.short!=='Example'&&!['terms','quiz','gallery','related'].includes(s.type)&&!s.src&&!s.gallery){
-      sl.append(note('In simple words · '+gloss[1],gloss[2],true));
+      const detail=note('In simple words · '+gloss[1],gloss[2],true);
+      if(s.short==='Problem'||s.type==='idea')detail.open=true;
+      sl.append(detail);
     }
     if(s.type==='quiz'&&dk.quizPick!=null&&it.inshort)sl.append(note('Remember the idea',it.inshort));
     if(s.learn==='deep'&&it.eg)sl.append(note('Example',it.eg,true));
   }
-  return {sections,progress,decorate};
+  return {sections,progress,decorate,fitPanels};
 })();

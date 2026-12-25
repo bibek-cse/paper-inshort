@@ -7,14 +7,32 @@ def check(browser,origin):
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
-    p.goto(origin+'/v2.html')
+    p.goto(origin+'/')
+    expect(p.locator('.brand')).to_have_text('PaperInShot')
+    expect(p.locator('#scholar')).to_have_count(1)
     p.click('[data-go=discover]')
     p.click('[data-go=paper]')
+    p.evaluate('''()=>{
+        RR.figures=async()=>{
+            const sources=[['900','360','Diagram'],['120','120','A'],['120','120','B']].map(([w,h,label])=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><text y="65%">'+label+'</text></svg>'));
+            return {id:'test',figs:[{src:sources[0],srcs:sources,n:1,caption:'Example graphical overview. Panel test.'}],ctxOf:{1:'Example.'},tables:[]}
+        }
+    }''')
     p.locator('.reel [data-act=open]').first.click()
     def jump(name):
         p.locator('#chapters').get_by_text(name,exact=True).first.click()
         expect(p.locator('#chapters [aria-current=step]')).to_have_text(name)
         assert p.locator('#deckStage .slide').evaluate('s=>s.scrollWidth<=s.clientWidth+1'),name
+    expect(p.locator('#deckStage .slide')).to_have_attribute('data-shade','dark')
+    jump('Problem')
+    expect(p.locator('#deckStage .slide')).to_have_attribute('data-shade','light')
+    jump('Fig. 1')
+    expect(p.locator('.figureTitle')).to_have_text('Example graphical overview')
+    expect(p.locator('.panelPicker button')).to_have_count(3)
+    p.click('.panelPicker button:nth-child(3)')
+    p.click('.ffwrap img:not([hidden])')
+    expect(p.locator('#zoom .lb-count')).to_have_text('3 / 3')
+    p.keyboard.press('Escape')
     for w in [320,390,1280]:
         p.set_viewport_size({'width':w,'height':800})
         for title in ['Overview','Problem','Example','Idea','Steps','Method','Results','Limits','Source']:

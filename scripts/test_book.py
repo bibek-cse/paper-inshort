@@ -9,7 +9,8 @@ def check(browser,origin):
     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
     page.goto(origin+'/')
     page.click('[data-go=profile]')
-    page.click('.tryScholar')
+    expect(page.locator('.tryScholar')).to_have_attribute('aria-pressed','true')
+    page.click('#settingsSheet [data-close]')
     page.wait_for_load_state('load');assert page.evaluate('!!window.BookMath')
     page.evaluate(r"""()=>{
       const el=document.querySelector('#deckStage');
@@ -30,7 +31,7 @@ def check(browser,origin):
     page.keyboard.press('Escape')
     page.click('[data-go=profile]')
     page.click('#stable')
-    page.wait_for_url(origin+'/')
+    page.wait_for_url(origin+'/classic.html')
     page.click('[data-go=profile]')
     expect(page.locator('#stable')).to_have_attribute('aria-pressed','true')
     assert not errors,errors

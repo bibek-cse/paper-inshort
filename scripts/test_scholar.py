@@ -66,7 +66,7 @@ def check(browser,origin):
     page.click('#deckClose')
     page.click('#btnSettings')
     page.click('#stable')
-    page.wait_for_url(origin+'/')
+    page.wait_for_url(origin+'/classic.html')
     expect(page.locator('#scholar')).to_have_count(0)
     assert not errors,errors
     print('V2 navigation, figures, results, omission checks, model fallback and v1 return passed')
