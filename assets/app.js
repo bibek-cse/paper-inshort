@@ -1477,6 +1477,8 @@ async function init() {
   guard(); applyTheme(); renderChips(); wire(); Jobs.start();
   $('#feed').innerHTML = '<div class="loader"><div class="shimmer big"></div>Fetching today’s top-venue papers…</div>';
   const [seed, concepts, extras] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
+  const bundled = document.querySelector('#offlinePapers');
+  if (bundled && !seed.items?.length) seed.items = JSON.parse(bundled.content.textContent);
   S.classics = seed.items.filter(x => x.type === 'paper'); S.seedIdeas = seed.items.filter(x => x.type === 'idea');
   S.concepts = concepts.items || [];
   await LN.load(S.concepts).catch(e => console.warn('Concepts failed to load', e)); S.extras = extras.items || [];

@@ -6,7 +6,7 @@ def check(browser,origin):
     page.set_default_timeout(5000)
     errors=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
-    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
+    page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) and not r.request.url.endswith('/data/feed.json') else r.abort())
     page.goto(origin+'/v2.html')
     page.click('[data-go=discover]')
     page.click('[data-go=paper]')

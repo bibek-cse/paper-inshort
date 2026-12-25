@@ -1,6 +1,6 @@
 """Render the opt-in reader with the same navigation as the stable app."""
 from pathlib import Path
-import json
+import json, html
 p = Path('index.html').read_text()
 p = p.replace('<title>PaperInShot', '<title>PaperInShot v2').replace('manifest.json','v2.webmanifest')
 p = p.replace('assets/evidence.js?v=20261224r','assets/evidence.js?v=2')
@@ -11,6 +11,10 @@ p = p.replace('<script src="assets/app.js?v=20261224r">','''<dialog id="scholar"
 <script src="assets/scholar.js?v=2"></script>
 <script src="assets/app.js?v=2">''')
 assert 'id="scholar"' in p
+# Keep a small first-run collection even on slow connections.
+items = [x for x in json.loads(Path('data/feed.json').read_text())['items'] if x['type']=='paper']
+seed = html.escape(json.dumps(items,ensure_ascii=False),quote=False)
+p = p.replace('<dialog id="scholar"', '<template id="offlinePapers">'+seed+'</template>\n<dialog id="scholar"')
 Path('v2.html').write_text(p)
 m = json.loads(Path('manifest.json').read_text())
 m.update(id='./v2.html',start_url='./v2.html',name='PaperInShot v2 · Scholar',short_name='InShot v2')
