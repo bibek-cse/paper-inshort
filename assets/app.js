@@ -86,20 +86,24 @@ function applyTheme() {
 }
 
 // ---------------------------------------------------------------- personalisation
+let policy;
+try { policy = window.createPaperPolicy?.(tokens, localStorage); } catch {}
+const adaptive = () => policy && RR.settings.personalRank !== 'off';
 function bump(it, w) {
+  if (adaptive()) policy.feedback(it, w);
   const t = S.profile.terms;
   tokens(it.title).forEach(k => t[k] = (t[k] || 0) + w);
   if (it.domain) t['@' + it.domain] = (t['@' + it.domain] || 0) + w;
   saveProfile();
 }
-function score(it) {
+function score(it, opened) {
   const t = S.profile.terms; let s = 0, best = null, bw = 0;
   new Set(tokens(it.title + ' ' + (it.abstract || it.inshort || '').slice(0, 400))).forEach(k => { const w = t[k] || 0; s += w; if (w > bw) { bw = w; best = k; } });
   s += (t['@' + it.domain] || 0) * 1.5 + (RR_TIER_RANK[it.tier] || 0) * 1.2 + Math.log10((it.cites || 0) + 1) * 2;
   if (it.date) s += Math.max(0, 12 - (Date.now() - new Date(it.date)) / 864e5 / 20);
   if (it.fresh) s += 2;
   if (it.isNew) s += 8;
-  if (S.profile.opened.includes(it.id)) s -= 8;
+  if (opened.has(it.id)) s -= 8;
   return { s, why: bw >= 3 ? best : null };
 }
 const topInterests = n => Object.entries(S.profile.terms).filter(([k]) => !k.startsWith('@') && k.length > 3).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
@@ -305,20 +309,23 @@ function venuePriority(it) {
   const venue = [it.venueShort, it.venue].filter(Boolean).join(' ').toUpperCase();
   const elite = /\b(CVPR|ICLR|IJCAI|ICCV|NeurIPS|ICML|AAAI|ECCV|ACL|EMNLP|SIGGRAPH|ACM MM|ACMMM|TPAMI|T-PAMI|JMLR|TMLR)\b/i.test(venue);
   const tier = String(it.tier || '').toUpperCase();
-  return elite || /^(A\\*|A-STAR|A\\+)$/.test(tier) ? 2 : /^(A|Q1)$/.test(tier) ? 1 : 0;
+  return elite || /^(A\*|A-STAR|A\+)$/.test(tier) ? 2 : /^(A|Q1)$/.test(tier) ? 1 : 0;
 }
 function publicationYear(it) {
   const year = Number(it.year) || Number(String(it.date || '').slice(0, 4));
   return Number.isFinite(year) ? year : 0;
 }
-function discoveryCompare(a, b) {
+function cohortCompare(a, b) {
   const year = new Date().getFullYear();
   const pa = venuePriority(a), pb = venuePriority(b);
   if (pa !== pb) return pb - pa;
   const ya = publicationYear(a), yb = publicationYear(b);
   const currentA = ya === year ? 1 : 0, currentB = yb === year ? 1 : 0;
   if (currentA !== currentB) return currentB - currentA;
-  return yb - ya || (!!b.isNew - !!a.isNew) || (b.date || '').localeCompare(a.date || '');
+  return yb - ya;
+}
+function discoveryCompare(a, b) {
+  return cohortCompare(a, b) || (!!b.isNew - !!a.isNew) || (b.date || '').localeCompare(a.date || '');
 }
 function rotateDiscovery(items) {
   if (items.length < 2) return items;
@@ -343,7 +350,13 @@ function list() {
       // Ideas and educational concepts belong only in the Concepts tab.
       const papers = [...allPapers(), ...S.classics].filter(x => x.type === 'paper' && inD(x));
       const unique = [...new Map(papers.map(p => [p.id, p])).values()];
-      return rotateDiscovery(unique.map(x => ({ x, ...score(x) }))
+      const opened = new Set(S.profile.opened);
+      const rows = unique.map(x => ({ x, ...score(x, opened) }));
+      if (adaptive() && policy.updates) {
+        for (const row of rows) row.s += policy.bonus(row.x);
+        return rows.sort((a, b) => cohortCompare(a.x, b.x) || b.s - a.s || discoveryCompare(a.x, b.x));
+      }
+      return rotateDiscovery(rows
         .sort((a, b) => discoveryCompare(a.x, b.x) || b.s - a.s));
 
     }
@@ -1280,8 +1293,8 @@ function onFeedClick(e) {
   if (!b) { if (e.target.closest('[data-open],.hero')) openDeck(it); return; }
   const P = S.profile, a = b.dataset.act;
   if (a === 'open') openDeck(it);
-  else if (a === 'like') { const on = !P.liked.includes(it.id); P.liked = on ? [...P.liked, it.id] : P.liked.filter(x => x !== it.id); if (on) { bump(it, 3); toast('Tuning For You…'); } saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '♥' : '♡'; }
-  else if (a === 'save') { const on = !P.saved[it.id]; if (on) { P.saved[it.id] = { ...it, abstract: (it.abstract || '').slice(0, 1500) }; bump(it, 2); } else delete P.saved[it.id]; saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? 'Saved' : 'Removed'); if (on && it.type === 'paper') keepOffline(it).catch(() => {}); }
+  else if (a === 'like') { const on = !P.liked.includes(it.id); P.liked = on ? [...P.liked, it.id] : P.liked.filter(x => x !== it.id); if (on) { bump(it, 3); toast('Tuning For You…'); } else if (adaptive()) policy.feedback(it, -3); saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '♥' : '♡'; }
+  else if (a === 'save') { const on = !P.saved[it.id]; if (on) { P.saved[it.id] = { ...it, abstract: (it.abstract || '').slice(0, 1500) }; bump(it, 2); } else { delete P.saved[it.id]; if (adaptive()) policy.feedback(it, -2); } saveProfile(); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? 'Saved' : 'Removed'); if (on && it.type === 'paper') keepOffline(it).catch(() => {}); }
   else if (a === 'share') share(it);
   else if (a === 'ask') {
     if (window.PaperAgents && it.type==='paper') { openDeck(it); PaperAgents.open(S.deck); }
@@ -1378,6 +1391,10 @@ function renderSettings() {
       <button type="button" id="stable" data-version="1" aria-pressed="${!window.PaperAgents}">V1 · Classic<small>Standard reader</small></button>
     </div>
     ${S.installEvt ? '<button class="install-btn" id="installBtn">⤓ Install PaperInShot on this device</button>' : `<p class="hint small">${/iphone|ipad/i.test(navigator.userAgent) ? 'To install: Safari → Share → “Add to Home Screen”.' : 'To install: browser menu → “Install app” / “Add to Home screen”.'}</p>`}
+    ${policy ? `<h4>For You</h4>
+      <div class="segs"><button class="seg ${adaptive() ? 'on' : ''}" data-set="personalRank" data-val="on">Adaptive</button>${opt('personalRank','off','Standard')}</div>
+      <p class="hint small">${adaptive() ? 'Learns on this device from paper opens, likes and saves. Updates the next time the feed loads.' : 'Adaptive learning paused. Standard ranking uses your existing interests.'} ${policy.updates} feedback events.</p>
+      <button class="ghost" id="resetRank">Reset adaptive learning</button>` : ''}
     ${PaperPDF.settings()}
     ${storageHTML()}
     <h4>Theme</h4><div class="segs">${opt('theme', 'midnight', '🌙 Midnight')}${opt('theme', 'paper', '📜 Paper')}${opt('theme', 'neon', '⚡ Neon')}${opt('theme', 'ocean', '🌊 Ocean')}</div>
@@ -1422,11 +1439,16 @@ function onSettingsClick(e) {
     const k = set.dataset.set, v = isNaN(set.dataset.val) ? set.dataset.val : +set.dataset.val; s[k] = v; RR.saveSettings();
     if (k === 'theme') applyTheme();
     if (['quality', 'preprint', 'campus'].includes(k)) { sessionStorage.removeItem('rr_net'); S.byDomain = {}; S.interest = []; sync(); }
-    if (k === 'hero') render();
+    if (k === 'hero' || (k === 'personalRank' && S.tab === 'foryou')) render();
     return renderSettings();
   }
   const ac = t.closest('[data-accent]'); if (ac) { s.accent = ac.dataset.accent; RR.saveSettings(); applyTheme(); return renderSettings(); }
   const term = t.closest('[data-term]'); if (term) { delete S.profile.terms[term.dataset.term]; saveProfile(); return renderSettings(); }
+  if (t.id === 'resetRank') {
+    policy?.reset();
+    if (S.tab === 'foryou') render();
+    return renderSettings();
+  }
   if (t.id === 'clearCache') { RR.cache.clear(); sessionStorage.removeItem('rr_net'); S.byDomain = {}; S.ddl = null; toast('Cache cleared'); sync(true); }
   if (t.id === 'forceUpdate') {
     // Native Android shell needs an APK installer for binary updates; web content reloads directly.
@@ -1440,7 +1462,7 @@ function onSettingsClick(e) {
     Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.filter(k => /^rr-v[0-9]+$/.test(k)).map(k => caches.delete(k))))])
       .catch(() => {}).finally(() => location.reload());
   }
-  if (t.id === 'resetProfile' && confirm('Clear likes, saves and interests?')) { localStorage.removeItem(PKEY); S.profile = load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }); renderSettings(); render(); }
+  if (t.id === 'resetProfile' && confirm('Clear likes, saves and interests?')) { policy?.reset(); localStorage.removeItem(PKEY); S.profile = load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }); renderSettings(); render(); }
 }
 
 // ---------------------------------------------------------------- wiring
