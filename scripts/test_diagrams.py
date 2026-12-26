@@ -69,6 +69,13 @@ def check(browser,origin,shots=None):
     figs=page.evaluate("async()=>{const p={id:'arxiv-2411.07231',arxiv:'2411.07231'};const L=await PdfFigures.saved(p);return [L.length,(await fetch(L[0].src)).status]}")
     assert figs[0]>=1 and figs[1]==200,figs
     assert len(asked)==before,'PDF downloaded twice'
+    # text wrapped around a figure, and two figures printed side by side
+    import base64
+    data=base64.b64encode(open('scripts/fixtures/figures.pdf','rb').read()).decode()
+    got=page.evaluate("""async d=>{const L=await PdfFigures.extract(Uint8Array.from(atob(d),c=>c.charCodeAt(0)),null),out={};
+      for(const f of L){const b=await createImageBitmap(f.blob);out[f.n]=[f.caption,b.width/b.height]}return out}""",data)
+    assert got['1'][0]=='Proportion of well-identified users. Detection with FPR=10⁻⁶ is kept fixed for all users.',got['1']
+    assert got['3'][0]=='FPR Empirical check.' and got['3'][1]<2.6 and got['2'][1]>3.5 and got['4'][1]<1.8 and got['5'][1]<1.8,got
     # 6. pictures that cannot be kept never enter the saved copy
     assert page.evaluate("()=>PdfFigures.storable({figs:[{n:1,src:'blob:x',caption:''}]})") is None
     assert not errors,errors
