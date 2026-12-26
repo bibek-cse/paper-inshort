@@ -457,11 +457,12 @@ function observe() {
     window.PdfFigures?.saved(it).then(pics=>{
       if(pics.length)setHeroFig(e.target,it,{figs:pics.filter(x=>!x.resultPage)});
     }).catch(()=>{});
-    RR.figures(it).then(f => leadFigure(f) ? setHeroFig(e.target, it, f) : mark()).catch(mark);
+    const live = () => RR.figures(it).then(f => leadFigure(f) ? setHeroFig(e.target, it, f) : mark()).catch(mark);
+    RR.diagrams.then(() => { const g = RR.diagram(it); if (g) setHeroFig(e.target, it, { figs: [g] }, live); else live(); });
   }), { root: $('#feed'), rootMargin: '0px 0px 100% 0px' });
   document.querySelectorAll('.reel:not([data-o])').forEach(r => { r.dataset.o = 1; io.observe(r); });
 }
-function setHeroFig(reel,it,f){
+function setHeroFig(reel,it,f,failed){
   const h=reel.querySelector('.hero'),g=leadFigure(f);
   if(!h||!g)return;
   const rank=(g.kind==='Architecture'?6:g.kind==='Overview'?4:0)+(g.pdf?2:1);
@@ -474,7 +475,7 @@ function setHeroFig(reel,it,f){
     h.dataset.rank=rank;h.className='hero fig';h.replaceChildren(img);
     h.insertAdjacentHTML('beforeend','<span class="figlabel">FIG. '+esc(String(g.n))+' · '+esc((g.kind||'Original figure').toUpperCase())+'</span><span class="figvenue">'+esc(venueYear(it))+'</span><span class="figcite">'+esc(cite(it))+'</span>');
   };
-  img.onerror=()=>{const n=h.querySelector('.ph-fig');if(n)n.textContent='Open slides for paper details';};
+  img.onerror=()=>{if(failed)return failed();const n=h.querySelector('.ph-fig');if(n)n.textContent='Open slides for paper details';};
   img.src=g.src||g.srcs[0];
 }
 
@@ -558,7 +559,7 @@ function openDeck(it, push = true) {
   const cached = it.type === 'paper' && !RR.hasVisuals(it) ? RR.cache.get((window.PaperAgents ? 'scholar-book5:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, explain: null, s2: cached?.s2 || null,
-    crops: {}, ready: true, related: cached?.related || [] };
+    crops: {}, ready: true, related: cached?.related || [], quick: RR.diagram(it) };
   dk.related.forEach(x => { S.extra[x.id] = x; });
   dk.loading = it.type === 'paper' && !cached; dk.hi = 0; RR.setFocus(it.id);
   S.deck = dk;
@@ -876,6 +877,7 @@ function build() {
       if(dk.fig.figs.length>1)slides.splice(2,0,{gallery:true});
     }
   }
+  if (isPaper && !cover.visualFig && dk.quick && !dk.failedImages?.has(dk.quick.n)) cover.visualFig = dk.quick;   // on screen before the paper itself is read
   if(isPaper && dk.fig?.resultPages?.length){
     const at=slides.findIndex(s=>s.type==='stats');
     slides.splice(at<0?slides.length:at+1,0,...dk.fig.resultPages.map(g=>({
@@ -1026,12 +1028,14 @@ const figSrcs = (dk, g) => (g.srcs?.length ? g.srcs : [g.src]).map(u => dk.crops
 const figKey = g => g.src || g.srcs?.[0];
 function methodFig(dk) {
   const ok = g => g && !g.resultPage && figKey(g) && !dk.deadFigs?.has(figKey(g)), figs = (dk.fig?.figs || []).filter(ok);
+  if (hasDiagram(dk) && ok(dk.fig.arch)) return dk.fig.arch;
+  if (ok(dk.quick)) return dk.quick;
   return ok(dk.fig?.arch) ? dk.fig.arch : RR.mainFigure(figs) || figs[0] || null;
 }
 function archSlide(s, num) {
   const dk = S.deck, it = dk.it, paper = it.type === 'paper';
   // no stand-in while the real diagram may still arrive
-  const wait = paper && !dk.fig?.arch && (dk.pdfWait || dk.loading && (dk.fig === undefined || !dk.s2 || RR.isOpen(it)));
+  const wait = paper && !dk.fig?.arch && !(dk.quick && methodFig(dk)) && (dk.pdfWait || dk.loading && (dk.fig === undefined || !dk.s2 || RR.isOpen(it)));
   const fig = paper && !wait && methodFig(dk);
   if (fig) return `<div class="slide arch methodOnly">${num}
     <div class="figimgs methodFig">${figSrcs(dk, fig).map(u => `<img src="${esc(u)}" fetchpriority="high" alt="Figure ${fig.n}. ${esc(plain(fig.caption).slice(0, 160))}" referrerpolicy="no-referrer" decoding="async" data-zoom data-n="${fig.n}">`).join('')}</div>

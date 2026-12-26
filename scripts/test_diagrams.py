@@ -38,6 +38,9 @@ def check(browser,origin,shots=None):
     assert pick(['Qualitative results','ROC curves of all methods','Ablation of our framework'])in([3,'Architecture'],None)
     assert pick(['Qualitative results','ROC curves of all methods']) is None
 
+    assert pick(['A fake face.','Ablation on the network architecture and pre-training data'])==[1,'Original figure']
+    assert pick(['Our network architecture with ablation switches.'])==[1,'Architecture']
+
     # 2. who is open
     assert page.evaluate("()=>['10.1145/3767308.1','10.21437/interspeech.2026-1','10.1109/tpami.2026.1'].map(doi=>RR.isOpen({doi}))")==[True,True,False]
 

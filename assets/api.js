@@ -692,15 +692,33 @@ const queued = (fn, pid) => new Promise((ok, no) => { Q.items.push({ fn, pid, ok
 const FIG_ARCH = /\b(architectures?|pipelines?|frameworks?|work-?flows?|network structure|block diagram|flow ?chart|state machine|schematic)\b/i;
 const FIG_OVER = /\b(overview|overall|illustration of (?:our|the proposed)|training (?:phase|procedure|process|stage)|steps of|our (?:\w+ )?(?:method|approach|model|system)|proposed (?:\w+ )?(?:method|approach|model|module|system|network)|(?:model|network) (?:design|structure))\b/i;
 const FIG_DATA = /\b(ablation|qualitative|quantitative|roc|curves?|compar(?:ison|isons|ing|ed)|results?|accuracy|visuali[sz]ations?|visuali[sz]ed?|examples?|samples?|distributions?|histograms?|t-?sne|umap|confusion|failure|sensitivity|trade-?offs?|(?:impact|effect|influence) of|performance|speed-?ups?|versus|vs|heat ?maps?|attention maps?|baseline architecture)\b/i;
+// A caption that opens like this reports results, even if it also names an architecture ("Ablation on the network architecture").
+const FIG_REPORT = /^\W*(?:\([a-z]\)\s*)?(?:(?:the|our|an?|some|more|additional|further|detailed|overall)\s+)*(?:ablation|qualitative|quantitative|roc|comparisons?|results?|accuracy|performance|confusion|t-?sne|umap|failure|effects?|impact|influence|sensitivity)\b/i;
 RR.mainFigure = figs => {
   const L = (figs || []).filter(f => f && (f.src || f.srcs?.length || f.box)); if (!L.length) return null;
-  const rate = f => { const c = f.caption || '', head = c.slice(0, 140), a = FIG_ARCH.test(c), o = FIG_OVER.test(c);
+  const rate = f => { const c = f.caption || '', head = c.slice(0, 140), r = FIG_REPORT.test(c), a = !r && FIG_ARCH.test(c), o = !r && FIG_OVER.test(c);
     return { f, a, o, s: (a ? 12 : o ? 8 : 0) + ((a || o) && /\b(?:our|proposed)\b/i.test(head) ? 3 : 0) - (FIG_DATA.test(head) ? (a ? 7 : 9) : 0) - f.n * .35 }; };
   const best = L.map(rate).filter(x => (x.a || x.o) && x.s > 0).sort((x, y) => y.s - x.s)[0];
   if (best) { best.f.kind = best.a ? 'Architecture' : 'Overview'; return best.f; }
   const plain = L.filter(f => f.n <= 4 && !FIG_DATA.test((f.caption || '').slice(0, 140))).sort((x, y) => x.n - y.n)[0];
   if (plain) plain.kind = 'Original figure';
   return plain || null;
+};
+/* Method diagrams found ahead of time for every paper in the feed (scripts/diagrams.py, refreshed by GitHub Actions).
+   The file holds links to the pictures on the paper's own page, never copies. */
+let ready = new Map();
+const bare = d => String(d || '').toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
+RR.diagrams = RR.json('data/diagrams.json', {}, 8000).then(d => {
+  for (const [id, e] of Object.entries(d?.items || {})) {
+    if (!e?.s?.length || !e.s.every(u => /^https:\/\//.test(u))) continue;
+    ready.set(id, e); if (e.d) ready.set('doi:' + bare(e.d), e); if (e.a) ready.set('arxiv-' + e.a, e);
+  }
+}).catch(() => {});
+RR.diagram = p => {
+  if (p?.type !== 'paper') return null;
+  const e = ready.get(p.id) || p.doi && ready.get('doi:' + bare(p.doi)) || p.arxiv && ready.get('arxiv-' + p.arxiv); if (!e) return null;
+  if (e.a && !p.arxiv) p.arxiv = e.a;             // the open copy of the same paper
+  return { n: e.n, src: e.s[0], srcs: e.s, caption: e.c || '', kind: e.k || undefined };
 };
 const pickArch = figs => RR.mainFigure(figs) || figs[0] || null;
 /* Free to read for everyone: arXiv copies, OpenAlex open access, and publishers whose whole library is open (ACM since January 2026). */

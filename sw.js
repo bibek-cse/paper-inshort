@@ -5,10 +5,10 @@
  * via any medium, is prohibited without prior written permission. See LICENSE.
  */
 // PaperInShot service worker: app shell = stale-while-revalidate; never touches third-party API traffic.
-const C = 'rr-v63';
+const C = 'rr-v64';
 const V = '?v=20261224r';   // keep in sync with the ?v= tags in index.html
-const SHELL = ['./', 'classic.html', 'v2.html','assets/latest.js', 'manifest.json','assets/api.js?v=method1','assets/story.js?v=math3','assets/papers.js?v=method1','assets/store.js?v=archive1','assets/library.js?v=archive1', 'assets/reader.js?v=method1','assets/reader.css?v=method1','assets/app.js?v=method1','assets/edge.js?v=2','assets/evidence.js?v=smart2','assets/for-you.js?v=1', ...['assets/style.css', 'assets/jobs.css', 'assets/mobile.css', 'assets/design.css', 'assets/method.js',  'assets/jobs.js', 'assets/learn.js', 'assets/venue.js', 'assets/venues.js',
-  'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/jobs.json', 'data/conferences.json', 'data/sota.json'];
+const SHELL = ['./', 'classic.html', 'v2.html','assets/latest.js', 'manifest.json','assets/api.js?v=auto1','assets/story.js?v=math3','assets/papers.js?v=method1','assets/store.js?v=archive1','assets/library.js?v=archive1', 'assets/reader.js?v=method1','assets/reader.css?v=method1','assets/app.js?v=auto1','assets/edge.js?v=2','assets/evidence.js?v=smart2','assets/for-you.js?v=1', ...['assets/style.css', 'assets/jobs.css', 'assets/mobile.css', 'assets/design.css', 'assets/method.js',  'assets/jobs.js', 'assets/learn.js', 'assets/venue.js', 'assets/venues.js',
+  'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/diagrams.json', 'data/jobs.json', 'data/conferences.json', 'data/sota.json'];
 const OPTIONAL = ['data/acm/3767308.3836542.json','assets/vendor/pdfjs/pdf.min.mjs','assets/vendor/pdfjs/pdf.worker.min.mjs'];
 const BOOK = ['assets/pdffig.js?v=smart2','assets/pdf-compat.mjs','assets/pdf-worker.mjs','assets/pdf-runtime.mjs','assets/vendor/wllama-2.3.7.js','assets/vendor/katex/katex.min.js','assets/vendor/katex/katex.min.css',
   'assets/scholar.js?v=book6','assets/scholar.css?v=2',
