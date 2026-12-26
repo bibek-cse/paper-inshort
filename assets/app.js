@@ -1303,6 +1303,15 @@ function onFeedClick(e) {
 }
 /* Search: results appear while you type (debounced), tap one → its slides open straight away */
 const SUGGEST = ['image generation', 'deepfake detection', 'image watermarking', 'voice anti-spoofing', 'forgery localization', 'face recognition', 'signature verification', 'vision-language model'];
+const showEdge=window.PaperEdge?.attach({
+  esc, papers:()=>[...allPapers(),...S.classics,...Object.values(S.profile.saved)],
+  open:p=>{ S.extra[p.id]=p; $('#searchSheet').classList.add('hidden'); $('#settingsSheet').classList.add('hidden'); openDeck(p); },
+  save:p=>{
+    if(S.profile.saved[p.id])return;
+    S.profile.saved[p.id]={...p,abstract:(p.abstract||'').slice(0,1500)};
+    bump(p,2);
+  }
+});
 let searchTimer = null, searchSeq = 0;
 function resultRow(x) { S.extra[x.id] = x;
   return `<button class="mini res" data-id="${esc(x.id)}"><span class="res-top">${tierBadge(x)}${access(x)}${x.cites ? `<span class="cites">↗ ${x.cites}</span>` : ''}</span><b>${esc(x.title)}</b><span>${esc(cite(x))}</span><i class="res-go">Open slides ›</i></button>`; }
@@ -1391,6 +1400,7 @@ function renderSettings() {
       <button type="button" id="stable" data-version="1" aria-pressed="${!window.PaperAgents}">V1 · Classic<small>Standard reader</small></button>
     </div>
     ${S.installEvt ? '<button class="install-btn" id="installBtn">⤓ Install PaperInShot on this device</button>' : `<p class="hint small">${/iphone|ipad/i.test(navigator.userAgent) ? 'To install: Safari → Share → “Add to Home Screen”.' : 'To install: browser menu → “Install app” / “Add to Home screen”.'}</p>`}
+    ${showEdge ? '<button type="button" class="ghost wide" id="edgeSettings">✦ On-device research · Manage models</button>' : ''}
     ${policy ? `<h4>For You</h4>
       <div class="segs"><button class="seg ${adaptive() ? 'on' : ''}" data-set="personalRank" data-val="on">Adaptive</button>${opt('personalRank','off','Standard')}</div>
       <p class="hint small">${adaptive() ? 'Learns on this device from paper opens, likes and saves. Updates the next time the feed loads.' : 'Adaptive learning paused. Standard ranking uses your existing interests.'} ${policy.updates} feedback events.</p>
@@ -1425,6 +1435,7 @@ function renderSettings() {
 function onSettingsClick(e) {
   const s = RR.settings, t = e.target;
   if (t.closest('[data-close]') || t === $('#settingsSheet')) return $('#settingsSheet').classList.add('hidden');
+  if(t.id==='edgeSettings')return showEdge();
   const choice=t.closest('[data-version]');
   if(choice){
     const version=choice.dataset.version;
@@ -1587,6 +1598,7 @@ function wire() {
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1); else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 2) zb.classList.add('hidden'); }, { passive: true });
   window.addEventListener('popstate', () => { const m = location.hash.match(/^#\/r\/(.+)/); if (m) { if (!S.deck || S.deck.it.id !== decodeURIComponent(m[1])) openById(decodeURIComponent(m[1])); } else if (S.deck) closeDeck(false); });
   $('#btnRefresh').addEventListener('click', () => { if (S.tab === 'jobs') return Jobs.refresh(); S.ddl = null; sessionStorage.removeItem('rr_net'); RR.resetDown(); if (S.tab === 'concept') { LN.shuffle(); render(); freshConcepts(true); } sync(true); });
+  if(showEdge && $('#edgeSearch')){ $('#edgeSearch').hidden=false; $('#edgeSearch').onclick=showEdge; }
   $('#btnSearch').addEventListener('click', () => openSearch());
   $('#btnSettings').addEventListener('click', () => { renderSettings(); $('#settingsSheet').classList.remove('hidden'); });
   $('#searchSheet').addEventListener('click', onSearchClick);

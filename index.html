@@ -7,7 +7,7 @@
 <title>PaperInShot — top-venue papers in 60 seconds</title>
 <meta name="description" content="Live, Inshorts-style slides of A*/A/B and IEEE/ACM Transactions papers on deepfakes, biometrics, watermarking and computer vision, with original architecture figures.">
 <meta name="theme-color" content="#0d0f14">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https:; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https: blob:; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self' blob:; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="author" content="Bibek (bibek-cse)">
 <meta name="copyright" content="© 2026 Bibek (bibek-cse). All rights reserved.">
@@ -27,6 +27,18 @@
 <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
 <link rel="stylesheet" href="assets/book.css?v=book6">
 <link rel="stylesheet" href="assets/scholar.css?v=2">
+<style>
+#edgeDialog{margin:auto;border:1px solid var(--line);color:var(--ink);width:min(94vw,520px);max-height:88dvh;overflow-wrap:anywhere}
+#edgeDialog::backdrop{background:#050912ad}
+#edgeDialog .sform input{min-width:0}
+#edgeDialog [hidden],#edgeSearch[hidden]{display:none!important}
+#edgeDialog button{min-height:40px}
+#edgeDialog .segs{flex-wrap:wrap}
+#edgeDialog summary{padding:14px 0;color:var(--accent2);cursor:pointer}
+#edgeDialog .edgeLink{font:inherit;font-weight:700;text-align:left;background:none;color:inherit;padding:0}
+#edgeDialog .mini{display:block;line-height:1.45}
+#edgeDialog .ghost{margin:5px 0}
+</style>
 </head>
 <body data-section="foryou">
 <header class="top">
@@ -89,6 +101,7 @@
 <section id="searchSheet" class="sheet full hidden" aria-label="Search">
   <div class="sheet-card">
     <form id="searchForm" class="sform"><button type="button" class="icon-btn" data-close aria-label="Back">‹</button><input id="searchInput" type="search" maxlength="200" placeholder="Search papers, e.g. image generation" autocomplete="off" enterkeyhint="search"><button type="submit">Search</button></form>
+    <button id="edgeSearch" type="button" class="ghost wide" hidden>✦ On-device research</button>
     <div id="searchResults" class="mini-list"></div>
   </div>
 </section>
@@ -132,6 +145,7 @@
 <dialog id="scholar" aria-labelledby="scTitle"></dialog>
 <script src="assets/scholar.js?v=book6"></script>
 <script src="assets/for-you.js?v=1"></script>
-<script src="assets/app.js?v=math3"></script>
+<script src="assets/edge.js?v=1"></script>
+<script src="assets/app.js?v=edge1"></script>
 </body>
 </html>
