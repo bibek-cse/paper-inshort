@@ -247,7 +247,8 @@ window.PdfFigures = (() => {
     const pages=pics.filter(x=>x.resultPage), originals=pics.filter(x=>!x.resultPage);
     const figs = (window.PaperPDF?.mm?.(p)&&originals.length ? originals :
       [...base.figs, ...originals.filter(x => !base.figs.some(f => f.n === x.n))]).sort((a,b)=>a.n-b.n);
-    return { ...base, resultPages:pages, figs, arch: RR.mainFigure(figs) };
+    if(base.credit)for(const g of base.figs)if(!figs.some(x=>x.n===g.n))figs.push(g);
+    return { ...base, resultPages:pages.length?pages:base.resultPages||[], figs, arch: RR.mainFigure(figs) };
   }
   // blob: addresses die with the page, so they never go into the saved copy of a paper
   const storable = fig => {

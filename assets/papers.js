@@ -40,6 +40,33 @@ window.PaperPDF=(()=>{
       }catch{return false;}
     }))].slice(0,3);
   }
+  async function* candidates(p){
+    if(!mm(p)){yield* sources(p);return;}
+    const first=official(p);
+    yield first;
+    paint(p,'Checking ACM and open repositories…',true);
+    yield first+'?download=true';
+    // The first attempt can finish before the feed has resolved an author's copy.
+    const seen=new Set([first,first+'?download=true']);
+    const allowed=url=>{
+      if(!url||seen.has(url))return false;
+      try{
+        const u=new URL(url);
+        if(u.protocol!=='https:'||u.port||u.username||u.password||
+           !/^(?:arxiv\.org|export\.arxiv\.org|openreview\.net|aclanthology\.org|openaccess\.thecvf\.com)$/.test(u.hostname))return false;
+        seen.add(url);return true;
+      }catch{return false;}
+    };
+    for(const url of sources(p))if(allowed(url))yield url;
+    const matches=[
+      RR.openLocations(p).catch(()=>[]),
+      RR.ensureArxiv(p).then(id=>/^\d{4}\.\d{4,5}(v\d+)?$/.test(id)?['https://arxiv.org/pdf/'+id]:[]).catch(()=>[])
+    ];
+    for(const match of matches)for(const url of [...await match,...sources(p)])if(allowed(url)){
+      yield url;
+      if(seen.size>=7)return;
+    }
+  }
   function bridge(op,id,url=''){
     return new Promise((resolve,reject)=>{
       const token=String(Date.now())+String(++seq);
@@ -183,7 +210,7 @@ window.PaperPDF=(()=>{
     if(!info.bytes&&op==='import'){
       info=native?await bridge('import',id):await saveFile(id,file);
     }else if(!info.bytes&&['auto','save'].includes(op)&&navigator.onLine){
-      for(const url of sources(p)){
+      for await(const url of candidates(p)){
         if(op==='auto'&&(!enabled()||navigator.connection?.saveData))break;
         paint(p,'Saving PDF…',true);
         if(native){
@@ -205,7 +232,7 @@ window.PaperPDF=(()=>{
       return;
     }
     if(catalog[k])await record(p,{});
-    paint(p,op==='check'?'':!navigator.onLine?'Offline · import a downloaded PDF.':'No readable PDF. Open the publisher, then import your permitted download.');
+    paint(p,op==='check'?'':!navigator.onLine?'Offline · import a downloaded PDF.':mm(p)?'PDF not saved. Read online in ACM eReader or import the downloaded file.':'No readable PDF. Open the publisher, then import your permitted download.');
   }
   async function drain(){
     if(running)return;
@@ -242,6 +269,10 @@ window.PaperPDF=(()=>{
     const text=state?.text||(meta?'PDF · '+meta.where+' · '+MB(meta.bytes):'Keep a PDF for offline reading');
     const status=node('span',text);status.setAttribute('role','status');
     el.replaceChildren(status);
+    if(mm(p)){
+      const a=node('a','ACM eReader ↗');
+      a.href=official(p).replace('/doi/pdf/','/doi/epdf/');a.target='_blank';a.rel='noopener noreferrer';el.append(a);
+    }
     if(state?.busy)return;
     const button=(text,op)=>{
       const b=node('button',text);b.type='button';b.onclick=()=>queue(p,op);el.append(b);

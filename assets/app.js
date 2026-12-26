@@ -542,7 +542,7 @@ function openDeck(it, push = true) {
   if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-book5:' : 'deck-v7:') + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' && !RR.hasVisuals(it) ? RR.cache.get((window.PaperAgents ? 'scholar-book5:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
@@ -654,7 +654,7 @@ async function useFiles(rec, dk) {   // figures from the SD-card folder instead 
 }
 async function openSaved(it, dk) {   // a paper opened before comes from the phone / SD card, also without internet
   await RR.disk.ready; const rec = await RR.disk.get(it.id).catch(() => null); if (S.deck !== dk) return;
-  if (!rec || !(rec.fig || rec.text) || (navigator.onLine && Date.now() - rec.t > 60 * 864e5)) return enrich(it, dk);
+  if ((RR.hasVisuals(it)&&!rec?.fig?.credit) || !rec || !(rec.fig || rec.text) || (navigator.onLine && Date.now() - rec.t > 60 * 864e5)) return enrich(it, dk);
   Object.assign(dk, { sum: rec.sum || dk.sum, fig: rec.fig, text: rec.text, s2: rec.s2, related: rec.related || [], relDone: true, loading: false });
   dk.related.forEach(x => { S.extra[x.id] = x; });
   if (!it.abstract && rec.it.abstract) it.abstract = rec.it.abstract;
@@ -747,7 +747,7 @@ async function enrich(it, dk) {
     refresh();
     if (!fig) return;
     // Cropping is optional and must not delay slide availability.
-    const urls = [...new Set(fig.figs.flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 16))];
+    const urls = [...new Set(fig.figs.filter(g=>!g.preview).flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 16))];
     if(navigator.connection?.saveData)return;
     async function cropNext(){
       while(urls.length&&S.deck===dk){
@@ -878,6 +878,9 @@ function readState(dk) {
   return `<p class="readst no">🔒 Full text unavailable here. Check the source for the complete paper.</p>`;
 }
 const srcOfText = dk => dk.fig?.html || dk.text?.url || RR.sourceOf(dk.it).url;
+function visualCredit(f){
+  return f?.credit?'<p class="hint small">'+esc(f.credit)+' · '+A(f.license,'License ↗','cite')+'</p>':'';
+}
 function slideHTML(s, i, n) {
   const dk = S.deck, it = dk.it, num = `<div class="num">${i + 1} / ${n}${dk.aiLoading ? ' · <span class="spin">AI summarising…</span>' : ''}</div>`;
   if (s.cover) {
@@ -888,7 +891,7 @@ function slideHTML(s, i, n) {
       ${it.type === 'paper' ? `<p class="cover-auth">${esc(it.authors || '')}</p>${insts.length ? `<p class="cover-inst">🏛 ${insts.map(esc).join(' · ')}</p>` : ''}<p class="hint">${esc(pubLine(it))}${it.cites ? ' · ' + it.cites + ' citations' : ''}</p>` : ''}
       ${s.visualFig ? figHTML(s.visualFig, 'Source figure') : t ? figHTML(t, 'Figure') : ''}
       <p>${esc(s.text)}</p>
-      ${it.type === 'paper' ? readState(dk) : ''}
+      ${visualCredit(dk.fig)}${it.type === 'paper' ? readState(dk) : ''}
       ${dk.sum.by ? `<p class="hint small">Summary: ${esc(dk.sum.by)}</p>` : ''}</div>`;
   }
   const head = `${num}<h3><span class="ico">${esc(s.icon || '•')}</span>${esc(s.title)}</h3>`;
@@ -915,7 +918,7 @@ function slideHTML(s, i, n) {
     const g = s.fig, srcs = (g.srcs || [g.src]).map(u => dk.crops[u] || u), open = dk.capOpen===g.n;
     return `<div class="slide figfull">${num}<div class="ff-kicker">${esc(s.kicker)} <span>· Figure ${g.n}</span></div>
       <div class="ffwrap n${Math.min(srcs.length, 4)}">${srcs.map(u => `<img src="${esc(u)}" fetchpriority="high" alt="Figure ${g.n}" referrerpolicy="no-referrer" decoding="async" data-zoom="${g.n}">`).join('')}</div>
-      <p class="ff-hint">Tap to enlarge · Swipe to browse</p>
+      <p class="ff-hint">Tap to enlarge · Swipe to browse</p>${visualCredit(dk.fig)}
       <div class="ff-cap ${open ? 'open' : ''}" data-cap><b>Figure ${g.n}.</b> ${rich(g.caption)}${s.note ? `<span class="ff-note"><b>In the text:</b> ${rich(s.note)}</span>` : ''}</div>
       <p class="hint small">${open ? '' : 'Tap caption to expand · '}Source: ${A(g.pdf||RR.sourceOf(it).url, esc(cite(it)+(g.page?' · PDF p. '+g.page:'')), 'cite')}</p></div>`;
   }
@@ -924,7 +927,7 @@ function slideHTML(s, i, n) {
   if (s.type === 'figure') return `<div class="slide">${head}${figHTML(s.fig, 'Figure')}${s.note ? `<div class="explain"><h4>Where the paper uses it</h4><blockquote>${rich(s.note)}</blockquote></div>` : ''}</div>`;
   if (s.type === 'table') return `<div class="slide">${head}<p class="tcap"><b>Table ${s.table.n}.</b> ${rich(s.table.caption, 260)}</p>
     <div class="ptable"><table>${s.table.rows.map((r, k) => `<tr>${r.map(c => k ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>
-    <p class="hint small">Reproduced from ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')} · swipe the table sideways</p></div>`;
+    <p class="hint small">${dk.fig?.credit?'Adapted from':'Reproduced from'} ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')} · swipe the table sideways</p></div>`;
   if (s.type === 'algo') return `<div class="slide">${head}<p class="tcap"><b>Algorithm ${s.algo.n}.</b> ${rich(s.algo.caption)}</p>
     <ol class="algo">${s.algo.lines.map(l => `<li>${esc(l.replace(/^\d+:\s*/, ''))}</li>`).join('')}</ol><p class="hint small">From ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')}</p></div>`;
   if (s.type === 'limits') return `<div class="slide">${head}${s.text ? `<div class="bubble warn">${rich(s.text)}</div><p class="hint small">${s.from === 'paper' ? 'From the paper’s own limitations / future-work text.' : 'AI-extracted from the abstract — check the paper.'}</p>`
@@ -951,9 +954,9 @@ function slideHTML(s, i, n) {
   if(s.originalPage){
     const g=s.originalPage;
     return `<div class="slide">${num}<h3>${esc(g.caption)}</h3>
-      <p class="hint">Original PDF · page ${g.page} · Tap to zoom</p>
+      <p class="hint">${dk.fig?.credit?'Source preview':'Original PDF'} · page ${g.page} · Tap to zoom</p>
       <img style="width:100%;max-height:55vh;object-fit:contain" src="${esc(g.src)}" alt="${esc(g.caption)}" data-zoom data-n="${g.n}">
-      ${A(g.pdf,'Open source page ↗','mini-btn')}</div>`;
+      ${A(g.pdf,'Open source page ↗','mini-btn')}${visualCredit(dk.fig)}</div>`;
   }
   if (s.type === 'stats') return `<div class="slide">${head}${s.text?'<p>'+rich(s.text)+'</p>':''}
     ${s.stats?.length ? `<div class="stats">${s.stats.map(x => `<div class="stat"><b>${esc(x.v)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>` : ''}${ul(s.points)}</div>`;

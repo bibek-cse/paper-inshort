@@ -549,7 +549,20 @@ RR.quickSearch = async q => {
   RR.cache.set(key, res); return res;
 };
 /* Rebuild a paper from its id (for shared links / search results not in the feed). */
+// Locally reviewed, licensed visual excerpts. Never treat a preview as a saved PDF.
+const visualDOIs=new Set(['10.1145/3767308.3836542']);
+const bareDoi=v=>String(v||'').trim().toLowerCase().replace(/^(?:doi:|https?:\/\/(?:dx\.)?doi\.org\/)/,'');
+RR.hasVisuals=p=>visualDOIs.has(bareDoi(p.doi));
+async function reviewed(doi){
+  if(!visualDOIs.has(doi))return null;
+  const record=await RR.json('./data/acm/'+doi.split('/')[1]+'.json',{},5000).catch(()=>null);
+  return record?.doi===doi?record:null;
+}
 RR.fetchById = async id => {
+  if(id.startsWith('doi:')){
+    const local=await reviewed(bareDoi(id));
+    if(local){const {visuals,...paper}=local;return {...paper,id,abstract:''};}
+  }
   try {
     if (id.startsWith('oa:')) return RR.fixDate(RR.normalizeWork(await RR.json(`${OA}/works/${encodeURIComponent(id.slice(3))}?${oaParams({ select: SEL_FULL })}`)));
     if (id.startsWith('doi:')) return RR.fixDate(RR.normalizeWork(await RR.json(`${OA}/works/doi:${encodeURIComponent(id.slice(4))}?${oaParams({ select: SEL_FULL })}`)));
@@ -608,14 +621,17 @@ RR.related = async (p, s2id) => {
 const isMiss = e => /^(400|404|410|422)\b/.test(e?.message || '');   // "doesn't exist", as opposed to busy / blocked / timed out
 RR.readState = new Map();   // paper id → 'busy' when the full text could not be reached just now (worth retrying)
 RR.s2 = p => once('s2' + p.id, async () => {
-  const key = 's2b:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
-  const f = 'fields=externalIds,tldr,openAccessPdf,abstract', S2 = 'https://api.semanticscholar.org/graph/v1/paper/';
+  const key = 's2c:' + p.id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const f = 'fields=title,externalIds,tldr,openAccessPdf,abstract', S2 = 'https://api.semanticscholar.org/graph/v1/paper/';
   let r = null, busy = false;
   try {
     if (p.arxiv) r = await RR.json(`${S2}ARXIV:${p.arxiv}?${f}`, {}, 12000);
     else if (p.doi) r = await RR.json(`${S2}DOI:${encodeURIComponent(p.doi)}?${f}`, {}, 12000);
   } catch (e) { busy = !isMiss(e); }
   if (!r) { try { r = (await RR.json(`${S2}search/match?query=${encodeURIComponent(p.title)}&${f}`, {}, 12000)).data?.[0] || null; busy = false; } catch (e) { busy = !isMiss(e); } }
+  if(r&&/^10\.1145\//.test(bareDoi(p.doi))&&
+      (r.externalIds?.DOI ? bareDoi(r.externalIds.DOI)!==bareDoi(p.doi) :
+      !p.title||titleKey(r.title)!==titleKey(p.title)))r=null;
   const out = r ? { doi:r.externalIds?.DOI||'', tldr: RR.tex(r.tldr?.text || ''), arxiv: r.externalIds?.ArXiv || '', pdf: RR.safeUrl(r.openAccessPdf?.url || ''), s2id: r.paperId || '', abstract: RR.smooth(RR.tex(r.abstract || '')) } : null;
   if (out || !busy) RR.cache.set(key, out); else RR.readState.set(p.id, 'busy');
   return out;
@@ -629,6 +645,17 @@ RR.hfPaper = p => once('hf' + p.id, async () => {
   const out = m ? { arxiv: m.id, abstract: RR.smooth(RR.tex(m.summary || '')) } : null;
   RR.cache.set(key, out); return out;
 });
+// Check all open locations, including repositories behind a publisher-first record.
+RR.openLocations=async p=>{
+  const doi=bareDoi(p.doi);
+  if(!/^10\.1145\/\d+\.\d+$/.test(doi))return [];
+  const result=await RR.json(OA+'/works/https://doi.org/'+doi+'?'+oaParams({select:'doi,locations'}),{},6500);
+  if(bareDoi(result?.doi)!==doi)return [];
+  return (result.locations||[]).filter(l=>l.is_oa===true).flatMap(l=>{
+    const id=arxivFrom({locations:[l]});
+    return [l.pdf_url,id&&'https://arxiv.org/pdf/'+id].filter(Boolean);
+  });
+};
 RR.ensureArxiv = async p => {
   if (p.arxiv) return p.arxiv;
   const s = await RR.s2(p).catch(() => null); if (s?.arxiv) return p.arxiv = s.arxiv;
@@ -880,6 +907,10 @@ RR.paperText = p => once('txt' + p.id, async () => {
 const textOnly = (t, via, url) => { const ex = extras(t, false); return { evidenceText:t.slice(0,200000), ...RR.paperSections(t), conclusion: ex.conclusion, limitations: ex.limitations, tables: ex.tables, algos: ex.algos, via, url }; };
 
 RR.figures = p => once('figs' + p.id, async () => {
+  if(RR.hasVisuals(p)){
+    const f=(await reviewed(bareDoi(p.doi)))?.visuals;
+    if(f)return {...f,arch:RR.mainFigure(f.figs),results:f.figs.find(g=>g.n===2)};
+  }
   const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return springerFigures(p);
   const key = (window.BookMath?'mathfig3:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};

@@ -48,3 +48,23 @@ def check(browser,origin):
     assert len(calls)==1 and not errors,(calls,errors)
     page.close()
     print('ACM MM automatic PDF, architecture, result page, zoom and reuse passed')
+
+    # ACM PDF unavailable, no metadata providers reachable. Licensed figures must still appear.
+    page=browser.new_page(service_workers='block',viewport={'width':390,'height':844})
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.route('**/*',route)
+    page.goto(origin+'/#/r/doi%3A10.1145%2F3767308.3836542')
+    until(page,"()=>document.querySelector('#deckStage .cover img[data-zoom]')?.naturalWidth>0")
+    assert page.locator('#chapters button').nth(1).get_attribute('title')=='Fig. 1'
+    assert page.locator('#deckStage a[href*="/doi/epdf/"]').count()>=1
+    page.locator('.figureJump').click()
+    until(page,"()=>document.querySelector('.figureGuide')?.textContent.includes('reconstruction error')")
+    page.locator('#chapters button[title="Fig. 2"]').click()
+    until(page,"()=>document.querySelector('.ffwrap img')?.naturalWidth>0")
+    page.locator('#chapters button[title="Table 5"]').click()
+    assert '99.65' in page.locator('#deckStage table').inner_text()
+    page.locator('#chapters button[title="Table 7"]').click()
+    assert '81.6' in page.locator('#deckStage table').inner_text()
+    assert not errors,errors
+    page.close()
+    print('REPSR fallback with no remote content: cover, both figures and tables 5/7 passed')
