@@ -3,7 +3,7 @@ from test_diagrams import SHEET, until
 
 def check(browser,origin):
     page=browser.new_page(service_workers='block',viewport={'width':390,'height':844})
-    page.set_content(SHEET+'<h3 style="break-before:page">Table 1: Accuracy on the test split</h3><p>Baseline 81.2% Proposed 91.3%</p>')
+    page.set_content(SHEET.replace('<p>','<p>Figure 1 shows how the embedder writes a mark into each frame. ',1)+'<h3 style="break-before:page">Table 1: Accuracy on the test split</h3><p>Baseline 81.2% Proposed 91.3%</p>')
     pdf=page.pdf(prefer_css_page_size=True)
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
@@ -30,6 +30,11 @@ def check(browser,origin):
       window.dispatchEvent(new PopStateEvent('popstate'));
     }""")
     until(page,"()=>[...document.querySelectorAll('#chapters button')].some(b=>b.title.startsWith('PDF p.'))")
+    assert page.locator('#chapters button').nth(1).get_attribute('title')=='Fig. 1'
+    until(page,"()=>document.querySelector('#deckStage .cover img[data-zoom]')?.naturalWidth>0")
+    page.locator('.figureJump').click()
+    until(page,"()=>document.querySelector('#deckStage .figureGuide')?.textContent.includes('embedder writes a mark')")
+    assert page.locator('#chapters button[title="Fig. 1"]').count()==1
     page.locator('#chapters button[title^="PDF p."]').first.click()
     until(page,"()=>document.querySelector('#deckStage img[data-zoom]')?.naturalWidth>0")
     assert page.locator('#deckStage a[href*="#page="]').first.get_attribute('href').startswith(url+'#page=')

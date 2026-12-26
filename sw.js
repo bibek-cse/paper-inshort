@@ -5,7 +5,7 @@
  * via any medium, is prohibited without prior written permission. See LICENSE.
  */
 // PaperInShot service worker: app shell = stale-while-revalidate; never touches third-party API traffic.
-const C = 'rr-v57';
+const C = 'rr-v58';
 const V = '?v=20261224r';   // keep in sync with the ?v= tags in index.html
 const SHELL = ['./', 'index.html', 'classic.html', 'manifest.json','assets/api.js?v=math3','assets/story.js?v=math3','assets/papers.js?v=math3','assets/store.js?v=archive1','assets/library.js?v=archive1', 'assets/reader.js?v=story2','assets/reader.css?v=archive1','assets/app.js?v=math3', ...['assets/style.css', 'assets/jobs.css', 'assets/mobile.css', 'assets/design.css', 'assets/method.js', 'assets/evidence.js', 'assets/jobs.js', 'assets/learn.js', 'assets/venue.js', 'assets/venues.js',
   'assets/vendor/js-yaml.min.js'].map(f => f + V), 'assets/icons/icon-192.png', 'data/feed.json', 'data/concepts.json', 'data/cse.json', 'data/live.json', 'data/jobs.json', 'data/conferences.json', 'data/sota.json'];

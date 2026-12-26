@@ -12,7 +12,7 @@ window.PdfFigures = (() => {
   const CODE = /\/\/ |:=|[{};]\s*$|[=!]=|\+\+/;               // a program listing printed as a figure is not running text
   const RAISED = Object.fromEntries([...'0123456789+-−–'].map((c, i) => [c, [...'⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻'][i]]));
   const slug = p => String(window.PaperPDF?.mm?.(p) ? PaperPDF.identity(p) : p.arxiv || p.doi || p.id).toLowerCase().replace(/[^a-z0-9.]+/g, '-').slice(0, 80);
-  const key = p => 'pdffig2:' + slug(p), live = new Map(), busy = new Map();
+  const key = p => 'pdffig3:' + slug(p), live = new Map(), busy = new Map();
   const plain = l => l.s.replace(/\d+/g, '').trim() + '|' + Math.round(l.y / 3);
   const median = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
 
@@ -138,6 +138,30 @@ window.PdfFigures = (() => {
     return new Promise(ok => o.toBlob(ok, 'image/webp', .9));
   }
 
+  // Keep a sentence only when it explicitly references this figure. Avoid crossing columns.
+  function mentions(pages,body){
+    const refs=new Map();
+    for(const p of pages){
+      const columns=[[],[],[]],mid=p.vp.width/2;
+      for(const l of p.L){
+        if(Math.abs(l.h-body)>body*.17||l.turned)continue;
+        const col=columns[l.x2<=mid+2?0:l.x1>=mid-2?1:2];
+        const prev=col.at(-1);
+        if(prev&&l.y-prev.y>0&&l.y-prev.y<1.8*body&&Math.abs(l.x1-prev.x)<2*body){
+          prev.s=prev.s.replace(/-$/, '')+(prev.s.endsWith('-')?'':' ')+l.s;prev.y=l.y;
+        }else col.push({s:l.s,x:l.x1,y:l.y});
+      }
+      for(const block of columns.flat()){
+        if(/^(?:Figure|Fig\.|Table)\s*\d+\s*[:.]/i.test(block.s))continue;
+        for(const sentence of block.s.split(/(?<=[.!?])\s+(?=[A-Z])/)){
+          if(sentence.length<30||sentence.length>420||!/[.!?]$/.test(sentence))continue;
+          const m=sentence.match(/\b(?:Figure|Fig\.)\s*(\d{1,2})(?!\d)/i);
+          if(m&&!refs.has(+m[1]))refs.set(+m[1],{mention:sentence,mentionPage:p.i});
+        }
+      }
+    }
+    return refs;
+  }
   async function extract(bytes, want, signal, mm=false) {
     const pdf = await import(new URL('assets/vendor/pdfjs/pdf.min.mjs', document.baseURI).href);
     pdf.GlobalWorkerOptions.workerSrc = new URL('assets/vendor/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
@@ -157,7 +181,7 @@ window.PdfFigures = (() => {
       const count = new Map(), heads = new Set();                  // running heads: the same line at the same height on several pages
       for (const p of pages) for (const l of p.L) if (l.y < p.vp.height * .13 && l.s.length > 6) { const k = plain(l), n = (count.get(k) || 0) + 1; count.set(k, n); if (n > 1) heads.add(k); }
       for (const p of pages) for (const f of locate(p.L, p.vp.width, p.vp.height, body, p.i === 1, heads, fonts)) if (!found.some(g => g.n === f.n)) found.push({ ...f, page: p.i });
-      const best = RR.mainFigure(found);
+      const best = RR.mainFigure(found), refs=body?mentions(pages,body):new Map();
       const list = found.filter(f => !want || want.includes(f.n) || f === best).sort((a, b) => (b === best) - (a === best) || a.n - b.n).slice(0, 8), done = [];
       // Keep the whole page for tables so multi-column headers and footnotes remain intact.
       if(mm){
@@ -175,7 +199,7 @@ window.PdfFigures = (() => {
         const page = await doc.getPage(n), k = Math.min(3, 1700 / page.getViewport({ scale: 1 }).width), vp = page.getViewport({ scale: k });
         const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
         await page.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp, background: '#fff' }).promise;
-        for (const f of list.filter(x => x.page === n)) { const blob = f.resultPage ? await new Promise(resolve=>cv.toBlob(resolve,'image/webp',.94)) : await cut(cv, f, k); if (blob) done.push({ resultPage:f.resultPage, n: f.n, caption: RR.smooth(RR.tex(f.caption)).slice(0, 900), page: n, blob }); }
+        for (const f of list.filter(x => x.page === n)) { const blob = f.resultPage ? await new Promise(resolve=>cv.toBlob(resolve,'image/webp',.94)) : await cut(cv, f, k); if (blob) done.push({ ...refs.get(f.n), resultPage:f.resultPage, n: f.n, caption: RR.smooth(RR.tex(f.caption)).slice(0, 900), page: n, blob }); }
         cv.width = cv.height = 0; page.cleanup();
       }
       return done.sort((a, b) => a.n - b.n);
@@ -191,7 +215,7 @@ window.PdfFigures = (() => {
       let src = '';
       if (c) try { src = address(p, f.n); await c.put(src, new Response(f.blob, { headers: { 'content-type': 'image/webp' } })); } catch { src = ''; }
       const kept = !!src; if (!src) src = URL.createObjectURL(f.blob);
-      figs.push({ resultPage:f.resultPage, n: f.n, caption: f.caption, page: f.page, src, srcs: [src], pdf: url + '#page=' + f.page, kept });
+      figs.push({ mention:f.mention, mentionPage:f.mentionPage, resultPage:f.resultPage, n: f.n, caption: f.caption, page: f.page, src, srcs: [src], pdf: url + '#page=' + f.page, kept });
     }
     live.set(slug(p), figs);
     if (figs.length && figs.every(f => f.kept)) RR.cache.set(key(p), figs);

@@ -203,6 +203,28 @@ window.Reader=(()=>{
     if(/pipeline|architecture|framework|overview/i.test(caption))return 'How does '+topic+' work?';
     return 'Figure '+s.fig.n+' · '+String(it.title||'').split(':')[0].slice(0,66);
   }
+  // Caption-specific reading cues. Claims about the paper stay in attributed excerpts.
+  function explainFigure(g,context){
+    const c=g.caption||'';
+    const cues=[
+      [/roc\b|true positive rate/i,'Pick one false-positive rate. Read up to each curve to compare how many positives each method detects.'],
+      [/ablation/i,'Find the full model. Compare it with a version missing one component, keeping the dataset and metric fixed.'],
+      [/heat ?map|grad-?cam|attention map/i,'Match each highlighted region to the input. Check the color scale before comparing intensities.'],
+      [/qualitative|visual comparison/i,'Follow one example across all methods. Compare the same detail with the reference if one is shown.'],
+      [/architecture|pipeline|framework|workflow|block diagram/i,'Start at the input and follow one path to the output. At each junction, check which features are combined.'],
+      [/accuracy|performance|curve|comparison|results/i,'Check the units and whether higher or lower is better. Compare methods under the same conditions.']
+    ];
+    const guide=note('How to read Figure '+g.n,cues.find(([re])=>re.test(c))?.[1]||'Match the labels to the caption. What changes between examples, and what stays fixed?');
+    guide.classList.add('figureGuide');
+    const panels=[...c.matchAll(/\(([a-h])\)\s*([^()]{4,220}?)(?=\s*\([a-h]\)|$)/gi)];
+    if(panels.length>=2&&panels[0][1].toLowerCase()==='a'){
+      for(const [,id,copy] of panels.slice(0,4))guide.append(make('p','','('+id+') '+copy.trim()));
+    }
+    if(context&&typeof context==='string'&&context.trim()!==c.trim()){
+      guide.append(make('strong','','From the paper'+(g.mentionPage?' · p. '+g.mentionPage:'')),make('p','',context));
+    }
+    return guide;
+  }
   function decorate(sl,dk){
     const s=dk.slides[dk.i],it=dk.it,kind=label(s);
     const color=s.results||s.table||s.type==='stats'?'mint':s.arch||s.type==='figfull'||s.learn==='steps'?'focus':s.type==='quiz'||s.short==='Example'?'amber':'accent';
@@ -215,6 +237,10 @@ window.Reader=(()=>{
     if(s.type==='figfull'){
       const title=make('h3','figureTitle',figureTitle(s,it));
       sl.querySelector('.ff-kicker')?.replaceWith(title);
+      if(it.type==='paper'){
+        sl.querySelector('.ff-hint')?.after(explainFigure(s.fig,s.fig.mention||s.note));
+        sl.querySelector('.ff-note')?.remove();
+      }
     }
     if(s.short==='Problem'&&problemTitles[code])sl.querySelector('h3').textContent=problemTitles[code];
     if(s.short==='Example'&&demos[code])sl.append(demo(demos[code]));
@@ -222,8 +248,13 @@ window.Reader=(()=>{
       const lead=sl.querySelector(':scope > p:not(.hint,.cover-auth,.cover-inst,.readst)');
       if(lead?.textContent.trim())lead.classList.add('storyLead');else lead?.remove();
       if(it.type==='paper'){
+        if(s.visualFig){
+          const b=make('button','mini-btn figureJump','Explain Figure '+s.visualFig.n+'  →');
+          b.onclick=()=>document.querySelector('#chapters button[title="Fig. '+s.visualFig.n+'"]')?.click();
+          sl.querySelector('.figbox')?.after(b);
+        }
         const hook=opening(it,code);
-        if(hook&&hook!==s.text)sl.querySelector('h3')?.after(make('p','openingHook',hook));
+        if(!s.visualFig&&hook&&hook!==s.text)sl.querySelector('h3')?.after(make('p','openingHook',hook));
         const info=make('details','readNote credits');
         info.append(make('summary','','Authors & publication details'));
         for(const n of sl.querySelectorAll(':scope > .cover-auth,:scope > .cover-inst,:scope > .hint'))info.append(n);

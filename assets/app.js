@@ -423,6 +423,15 @@ function more() {   // chunked rendering keeps the DOM small and scrolling smoot
   if (its.length) LN.hydrate(its).then(d => LN.repaint(feed, d)).catch(() => {});
 }
 
+function leadFigure(f){
+  const visible=g=>g&&!g.resultPage&&(g.src||g.srcs?.length);
+  return [RR.mainFigure(f?.figs),f?.arch,f?.teaser,f?.results,...(f?.figs||[])].find(visible);
+}
+function updateHero(it,f){
+  if(RR.settings.hero!=='figure'||!leadFigure(f))return;
+  const reel=[...document.querySelectorAll('#feed .reel')].find(el=>el.dataset.id===it.id);
+  if(reel)setHeroFig(reel,it,f);
+}
 let io;
 function observe() {
   io = io || new IntersectionObserver(es => es.forEach(e => {
@@ -431,19 +440,29 @@ function observe() {
     if (RR.settings.hero !== 'figure') return;
     const it = findItem(e.target.dataset.id); if (!it || it.type !== 'paper') return;
     const mark = () => { const n = e.target.querySelector('.ph-fig'); if (n) n.textContent = 'Method overview in Slides'; };
-    RR.figures(it).then(f => f?.arch ? setHeroFig(e.target, it, f) : mark()).catch(mark);
+    // Local artwork can be shown without waiting for a remote article.
+    window.PdfFigures?.saved(it).then(pics=>{
+      if(pics.length)setHeroFig(e.target,it,{figs:pics.filter(x=>!x.resultPage)});
+    }).catch(()=>{});
+    RR.figures(it).then(f => leadFigure(f) ? setHeroFig(e.target, it, f) : mark()).catch(mark);
   }), { root: $('#feed'), rootMargin: '0px 0px 100% 0px' });
   document.querySelectorAll('.reel:not([data-o])').forEach(r => { r.dataset.o = 1; io.observe(r); });
 }
-async function setHeroFig(reel, it, f) {
-  const h = reel.querySelector('.hero'); if (!h || h.classList.contains('fig')) return;
-  const src = await RR.cropFigure(f.arch.src), img = new Image();
-  img.alt = `Figure ${f.arch.n}`; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
-  img.addEventListener('load', () => {
-    h.className = 'hero fig'; h.replaceChildren(img);
-    h.insertAdjacentHTML('beforeend', `<span class="figlabel">FIG. ${f.arch.n} · ${esc((f.arch.kind || 'Architecture').toUpperCase())}</span><span class="figvenue">${esc(venueYear(it))}</span><span class="figcite">${esc(cite(it))}</span>`);
-  });
-  img.src = src;
+function setHeroFig(reel,it,f){
+  const h=reel.querySelector('.hero'),g=leadFigure(f);
+  if(!h||!g)return;
+  const rank=(g.kind==='Architecture'?6:g.kind==='Overview'?4:0)+(g.pdf?2:1);
+  if(+h.dataset.rank>=rank)return;
+  const img=new Image();
+  img.alt='Figure '+g.n+' · '+(g.caption||it.title);
+  img.decoding='async';img.referrerPolicy='no-referrer';
+  img.onload=()=>{
+    if(!h.isConnected||+h.dataset.rank>=rank)return;
+    h.dataset.rank=rank;h.className='hero fig';h.replaceChildren(img);
+    h.insertAdjacentHTML('beforeend','<span class="figlabel">FIG. '+esc(String(g.n))+' · '+esc((g.kind||'Original figure').toUpperCase())+'</span><span class="figvenue">'+esc(venueYear(it))+'</span><span class="figcite">'+esc(cite(it))+'</span>');
+  };
+  img.onerror=()=>{const n=h.querySelector('.ph-fig');if(n)n.textContent='Open slides for paper details';};
+  img.src=g.src||g.srcs[0];
 }
 
 // ---------------------------------------------------------------- ideas, SOTA, deadlines
@@ -631,7 +650,7 @@ async function useFiles(rec, dk) {   // figures from the SD-card folder instead 
   if(S.deck!==dk){Object.values(files).forEach(u=>URL.revokeObjectURL(u));return;}
   if(!Object.keys(files).length)return;
   dk.fileUrls=Object.values(files);
-  Object.assign(dk.crops, files); if (dk.slides[dk.i]?.type === 'figfull' || dk.slides[dk.i]?.gallery) show();
+  Object.assign(dk.crops, files); if (dk.slides[dk.i]?.cover || dk.slides[dk.i]?.type === 'figfull' || dk.slides[dk.i]?.gallery) show();
 }
 async function openSaved(it, dk) {   // a paper opened before comes from the phone / SD card, also without internet
   await RR.disk.ready; const rec = await RR.disk.get(it.id).catch(() => null); if (S.deck !== dk) return;
@@ -665,7 +684,7 @@ async function mmEvidence(dk){
   const pics=await PdfFigures.get(dk.it,null).catch(()=>[]);
   dk.pdfWait=false;
   if(S.deck!==dk||!pics.length)return;
-  dk.mmPics=pics;
+  dk.originalPics=pics;
   dk.fig=PdfFigures.merge(dk.fig,pics,dk.text,dk.it);
   dk.storyKey=null;
   build();show();
@@ -689,7 +708,7 @@ async function enrich(it, dk) {
     const before = dk.slides.length, cur = slideKey(dk.slides[dk.i]);
     build();
     const now = slideKey(dk.slides[dk.i]);
-    if (now !== cur || /^(cover|loading|arch|related|stats)$/.test(now)) show(); else paintProgress();
+    if (now !== cur || /^(cover|loading|arch|related|stats)$/.test(now) || dk.slides[dk.i]?.type==='figfull') show(); else paintProgress();
     if (dk.slides.length >= before + 3 && dk.i > 0) toast(`+${dk.slides.length - before} slides from the full paper`);
   };
   RR.readState.delete(it.id);
@@ -723,7 +742,7 @@ async function enrich(it, dk) {
   });
   const figureP = figP.then(fig => {
     if (S.deck !== dk) return;
-    dk.fig = dk.mmPics ? PdfFigures.merge(fig,dk.mmPics,dk.text,it) : fig;
+    dk.fig = dk.originalPics ? PdfFigures.merge(fig,dk.originalPics,dk.text,it) : fig;
     updatePaperConcept(it, dk.text, dk.fig);
     refresh();
     if (!fig) return;
@@ -749,12 +768,13 @@ async function enrich(it, dk) {
       }).catch(() => {})
     : Promise.resolve();
   // The diagram may exist only in the PDF. Read it when the web version has no architecture or overview figure and the paper is open.
-  const pdfP = Promise.all([textP, figureP]).then(async () => {
+  const pdfP = Promise.race([figureP,new Promise(resolve=>setTimeout(resolve,1800))]).then(async () => {
     if (PaperPDF.mm(it) || !window.PdfFigures || S.deck !== dk || (dk.fig?.arch && dk.fig.arch.kind !== 'Original figure') || !RR.isOpen(it) || navigator.connection?.saveData || !navigator.onLine) return;
     dk.pdfWait = true; refresh();
-    const pics = await PdfFigures.get(it, dk.fig ? PdfFigures.missing(dk.fig) : null).catch(() => []);
+    const pics = await PdfFigures.get(it, dk.fig?.figs?.length ? PdfFigures.missing(dk.fig) : null).catch(() => []);
     dk.pdfWait = false;
     if (S.deck !== dk) return;
+    if(pics.length)dk.originalPics=pics;
     dk.fig = PdfFigures.merge(dk.fig, pics, dk.text, it); refresh();
   });
   await Promise.allSettled([s2P, absP, textP, figureP, pdfP]);
@@ -775,8 +795,12 @@ function build() {
   const cover = { cover: true, title: it.title, text: sum.inshort || it.inshort || (it.learn && RR.cache.get('wk2:' + it.wiki, 24 * 30)?.easy) || '' };
   let body;
   if (isPaper) {
+    if(dk.heroSource!==dk.fig?.figs){
+      dk.heroSource=dk.fig?.figs;
+      updateHero(it,dk.fig);
+    }
     window.PaperAgents?.index(dk);
-    const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id + dk.fig.figs.length : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
+    const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id + dk.fig.figs.map(g=>g.n+'@'+g.src).join('|') : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
     if (dk.storyKey !== key) { dk.story = RR.story(it, sum, dk.fig, allPapers(), dk.text || null); dk.storyKey = key;
       const q = dk.story.slides.findIndex(x => x.type === 'quiz');   // keep the same quiz (and answer order) while slides load
       if (q >= 0) { if (dk.quiz) dk.story.slides[q] = dk.quiz; else dk.quiz = dk.story.slides[q]; } }
@@ -801,17 +825,14 @@ function build() {
     ];
   }
   if (isPaper && dk.fig?.figs?.length) {
-    // Visual-first discovery: show a browsable figure overview immediately
-    // after the cover, while preserving every detailed story slide.
-    if (dk.fig.figs.length > 1 && !slides.some(s => s.gallery))
-      slides.splice(1, 0, { gallery: true });
-    // Guarantee one dedicated, full-screen architecture figure even for
-    // hand-written/classic decks that don't use RR.story.
-    if (dk.fig.arch && !slides.some(s => s.type === 'figfull' && s.fig?.n === dk.fig.arch.n))
-      slides.splice(dk.fig.figs.length > 1 ? 2 : 1, 0, {
-        type: 'figfull', fig: dk.fig.arch, kicker: (dk.fig.arch.kind || 'Architecture') + ' · full view',
-        note: dk.fig.ctxOf?.[dk.fig.arch.n] || ''
-      });
+    const g=leadFigure(dk.failedImages?{figs:dk.fig.figs.filter(x=>!dk.failedImages.has(x.n))}:dk.fig);
+    if(g){
+      cover.visualFig=g;
+      slides=slides.filter(x=>!x.gallery&&!(x.type==='figfull'&&x.fig?.n===g.n));
+      slides.splice(1,0,{type:'figfull',fig:g,kicker:g.kind||'Original figure',
+        note:g.mention||dk.fig.ctxOf?.[g.n]||''});
+      if(dk.fig.figs.length>1)slides.splice(2,0,{gallery:true});
+    }
   }
   if(isPaper && dk.fig?.resultPages?.length){
     const at=slides.findIndex(s=>s.type==='stats');
@@ -845,7 +866,7 @@ function figHTML(fig, label) {
   return `<figure class="figbox paper">
     <div class="figimgs n${Math.min(srcs.length, 4)}">${srcs.map(u => `<img src="${esc(u)}" alt="Figure ${fig.n}" referrerpolicy="no-referrer" decoding="async" data-zoom data-n="${fig.n}">`).join('')}</div>
     <figcaption><span class="fign">${esc(label || 'Figure')} ${fig.n}.</span> ${rich(fig.caption, 280)}
-      <span class="srcline">Source: ${A(RR.sourceOf(it).url, esc(cite(it)), 'cite')}</span></figcaption></figure>`;
+      <span class="srcline">Source: ${A(fig.pdf||RR.sourceOf(it).url, esc(cite(it)+(fig.page?' · PDF p. '+fig.page:'')), 'cite')}</span></figcaption></figure>`;
 }
 function readState(dk) {
   const f = dk.fig, t = dk.text, nT = f?.tables?.length || 0, nA = f?.algos?.length || 0;
@@ -893,10 +914,10 @@ function slideHTML(s, i, n) {
   if (s.type === 'figfull') {
     const g = s.fig, srcs = (g.srcs || [g.src]).map(u => dk.crops[u] || u), open = dk.capOpen===g.n;
     return `<div class="slide figfull">${num}<div class="ff-kicker">${esc(s.kicker)} <span>· Figure ${g.n}</span></div>
-      <div class="ffwrap n${Math.min(srcs.length, 4)}">${srcs.map(u => `<img src="${esc(u)}" alt="Figure ${g.n}" referrerpolicy="no-referrer" decoding="async" data-zoom="${g.n}">`).join('')}</div>
+      <div class="ffwrap n${Math.min(srcs.length, 4)}">${srcs.map(u => `<img src="${esc(u)}" fetchpriority="high" alt="Figure ${g.n}" referrerpolicy="no-referrer" decoding="async" data-zoom="${g.n}">`).join('')}</div>
       <p class="ff-hint">Tap to enlarge · Swipe to browse</p>
       <div class="ff-cap ${open ? 'open' : ''}" data-cap><b>Figure ${g.n}.</b> ${rich(g.caption)}${s.note ? `<span class="ff-note"><b>In the text:</b> ${rich(s.note)}</span>` : ''}</div>
-      <p class="hint small">${open ? '' : 'Tap caption to expand · '}Source: ${A(RR.sourceOf(it).url, esc(cite(it)), 'cite')}</p></div>`;
+      <p class="hint small">${open ? '' : 'Tap caption to expand · '}Source: ${A(g.pdf||RR.sourceOf(it).url, esc(cite(it)+(g.page?' · PDF p. '+g.page:'')), 'cite')}</p></div>`;
   }
   if (s.type === 'abstract') return `<div class="slide">${head}<div class="legend"><span class="r-prob">problem</span><span class="r-idea">idea</span><span class="r-meth">method</span><span class="r-res">result</span></div>
     <p class="abs">${s.parts.map(x => `<span class="${x.r ? 'r-' + x.r : ''}">${esc(x.t)}</span>`).join(' ')}</p><p class="hint small">Full abstract of ${A(RR.sourceOf(dk.it).url, esc(cite(dk.it)), 'cite')}</p></div>`;
@@ -1036,6 +1057,14 @@ function show() {
     const wrap=im.closest('.figimgs,.ffwrap');im.remove();
     if(wrap)Reader.fitPanels(wrap);
     if(!wrap||!wrap.isConnected||wrap.querySelector('img'))return;
+    if(dk.it.type==='paper'&&slides[i].cover&&slides[i].visualFig){
+      const failed=slides[i].visualFig;
+      dk.failedImages??=new Set();
+      dk.failedImages.add(failed.n);
+      const next=dk.fig?.figs?.find(g=>!dk.failedImages.has(g.n)&&(g.src||g.srcs?.length));
+      if(next){build();show();return;}
+      sl.querySelector('.figureJump')?.remove();wrap.closest('.figbox')?.remove();return;
+    }
     const arch=dk.slides.find(s=>s.arch);
     if(arch && (sl.classList.contains('arch')||slides[i]?.fig?.n===dk.fig?.arch?.n)){
       const box=wrap.closest('.figbox')||wrap;
