@@ -28,6 +28,11 @@ def main():
         # a busy source ends the run and marks nothing as missing
         found2, later2 = diagrams.run(engine, lambda u: (429, ''), gap=0, papers=[paper('2303.15435'), paper('2302.10174')], chromium=chromium)
         assert found2 == found and later2 == later, later2
+        # the matching service is down (it is blocked here): the exact title finds the open copy
+        feed = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2411.07231v2</id><title>Watermark anything with\n localized messages</title></entry></feed>'
+        look = lambda t: diagrams.by_title(t, lambda u: (200, feed))
+        assert look('Watermark Anything with Localized Messages') == ('2411.07231', True) and look('Watermark Anything with Global Messages') == ('', True)
+        assert diagrams.by_title('Watermark Anything with Localized Messages', lambda u: (503, '')) == ('', False)
 
         listing = diagrams.FOUND.read_text()
         with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:

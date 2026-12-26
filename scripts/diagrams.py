@@ -6,7 +6,8 @@ The app's own paper and figure code (assets/api.js) runs here in a headless brow
 Only links, figure numbers and short captions are stored. The pictures stay on the paper's own page.
 data/diagrams-checked.json remembers papers without a web figure, so they are looked at again later, not on every run.
 """
-import argparse, datetime as dt, json, os, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, datetime as dt, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +35,20 @@ def grab(url):
 
 # only the data layer of the app: no feed, no pictures, no second set of requests
 SHEET = '<!doctype html><title>scan</title>' + ''.join(f'<script src="/assets/{f}.js"></script>' for f in ('vendor/js-yaml.min', 'venues', 'api', 'vendor/katex/katex.min', 'formula', 'book'))
+ATOM = '{http://www.w3.org/2005/Atom}'
+plain = lambda t: re.sub(r'[^a-z0-9]+', '', (t or '').lower())
+def by_title(title, get):
+    """(arXiv id, asked) of the paper with exactly this title. Used when the matching service is busy."""
+    words = ' '.join(re.findall(r'[A-Za-z0-9]+', title or ''))
+    if len(plain(title)) < 20: return '', True
+    status, body = get('https://export.arxiv.org/api/query?' + urllib.parse.urlencode({'search_query': f'ti:"{words}"', 'max_results': 5}))
+    try: entries = ET.fromstring(body).findall(ATOM + 'entry') if status == 200 else None
+    except ET.ParseError: entries = None
+    if entries is None: return '', False
+    for e in entries:
+        m = re.search(r'/abs/(\d{4}\.\d{4,5})', e.findtext(ATOM + 'id') or '')
+        if m and plain(e.findtext(ATOM + 'title')) == plain(title): return m[1], True
+    return '', True
 LIST = """async () => {
   const all = new Map(), add = L => (L || []).forEach(p => { if (p?.id && p.type === 'paper' && !all.has(p.id)) all.set(p.id, p); });
   add((await (await fetch('data/feed.json')).json()).items);
@@ -89,6 +104,11 @@ def run(engine, get=grab, limit=300, minutes=40, gap=3.0, papers=None, chromium=
             asked += 1
             try: got = page.evaluate(FIND, p)
             except Exception as e: print('skipped', p['id'], str(e)[:80]); later[p['id']] = day(RETRY); continue
+            if got['busy'] and not got['arxiv'] and not state['stop']:
+                page.wait_for_timeout(int(gap * 1000))
+                p['arxiv'], known = by_title(p.get('title'), get)
+                if p['arxiv']: page.wait_for_timeout(int(gap * 1000)); got = page.evaluate(FIND, p)
+                elif known: got['busy'] = False
             if state['stop']: break                       # the source asks us to slow down: continue on the next run
             fig = got['fig']
             if fig and all(s.startswith(HOSTS) for s in fig['s']):
