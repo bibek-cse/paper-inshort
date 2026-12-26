@@ -91,5 +91,7 @@ if __name__=='__main__':
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=engine.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
         check(browser,'http://127.0.0.1:'+str(server.server_port))
+        from test_acm import check as check_acm
+        check_acm(browser,"http://127.0.0.1:"+str(server.server_port))
         browser.close()
         server.shutdown()

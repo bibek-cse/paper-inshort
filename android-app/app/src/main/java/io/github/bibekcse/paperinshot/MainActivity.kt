@@ -108,11 +108,28 @@ class MainActivity : ComponentActivity() {
         }
     }
     inner class Bridge {
+        @JavascriptInterface fun acmReader(): Boolean = true
         @JavascriptInterface fun pdfRequest(token:String,op:String,id:String,url:String) {
             if(!PaperFiles.valid(id) || !token.matches(Regex("[0-9]{1,24}")))return
             runOnUiThread {
                 if(isDestroyed || web.url?.startsWith(site)!=true)return@runOnUiThread
                 when(op){
+                    "acmRead" -> documents.execute {
+                        try {
+                            val key = url.substringBefore('@')
+                            require(key.matches(Regex("""doi:10\.1145/\d+\.\d+""")))
+                            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+                            require(digest.joinToString("") { "%02x".format(it) } == id)
+                            val file = requireNotNull(PaperFiles.find(this@MainActivity,id)).second
+                            val offset = url.substringAfter('@').toLong()
+                            require(offset >= 0 && offset < file.length())
+                            val bytes = ByteArray(minOf(196608L,file.length()-offset).toInt())
+                            java.io.RandomAccessFile(file,"r").use { it.seek(offset); it.readFully(bytes) }
+                            reply(token, JSONObject().put("chunk", android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP)))
+                        } catch (_: Exception) {
+                            reply(token,JSONObject().put("error","PDF unavailable"))
+                        }
+                    }
                     "check" -> paperTask(token,id){}
                     "save" -> paperTask(token,id){PaperFiles.download(this@MainActivity,id,url)}
                     "import" -> {

@@ -15,9 +15,16 @@ window.PaperPDF=(()=>{
   const gated=p=>p.type==='paper'&&!p.oa&&!p.arxiv&&!/^arxiv[-:]/.test(p.id);   // saved automatically on campus
   const MB=n=>(n/1048576).toFixed(1)+' MB';
   const publisher=/^(?:dl\.acm\.org|ieeexplore\.ieee\.org|link\.springer\.com|www\.nature\.com|onlinelibrary\.wiley\.com|www\.sciencedirect\.com|www\.mdpi\.com)$/;
+  function mm(p){
+    const venue=[p.venueShort,p.venue].join(' ');
+    return /^doi:10\.1145\/\d+\.\d+$/.test(identity(p)) &&
+      /\b(?:ACM\s*MM|ACM (?:International Conference on )?Multimedia|MM ['’]?\d{2})\b/i.test(venue) &&
+      !/\b(?:retrieval|asia|workshops?)\b/i.test(venue);
+  }
+  const official=p=>'https://dl.acm.org/doi/pdf/'+identity(p).slice(4);
   function sources(p){
     const doi=(p.doi||'').trim();
-    const out=[p.publisherPdf];
+    const out=mm(p)?[official(p)]:[p.publisherPdf];
     if(/^10\.1145\/[\d.]+$/i.test(doi))out.push('https://dl.acm.org/doi/pdf/'+doi);
     if(/^10\.1007\/[-\w.()]+$/i.test(doi))out.push('https://link.springer.com/content/pdf/'+doi+'.pdf');
     const ieee=String(p.landing||p.url||'').match(/^https:\/\/ieeexplore\.ieee\.org\/document\/(\d+)/i);
@@ -70,6 +77,23 @@ window.PaperPDF=(()=>{
   }
   /* A free copy to read figures from: the one already saved here, else an open-access download that is not kept. */
   async function openCopy(p,max=limit){
+    if(mm(p)){
+      await ready;
+      const id=await hash(identity(p)), info=await lookup(id);
+      if(!info.bytes||info.bytes>max)return null;
+      const url=catalog[identity(p)]?.source||official(p);
+      if(!native)return {blob:info.file,url};
+      if(typeof window.PaperInShotNative.acmReader!=='function')return null;
+      const parts=[];
+      for(let offset=0;offset<info.bytes;){
+        const {chunk}=await bridge('acmRead',id,identity(p)+'@'+offset);
+        const bytes=Uint8Array.from(atob(chunk),x=>x.charCodeAt(0));
+        if(!bytes.length||offset+bytes.length>info.bytes)return null;
+        parts.push(bytes);offset+=bytes.length;
+      }
+      const blob=new Blob(parts,{type:'application/pdf'});
+      return await valid(blob)?{blob,url}:null;
+    }
     await ready;
     const list=sources(p),url=list.find(u=>u.includes('arxiv.org'))||list[0]||'';
     try{
@@ -116,7 +140,7 @@ window.PaperPDF=(()=>{
     const k=identity(p);
     if(info.bytes){
       const {id,title,authors,year,date,domain,venue,venueShort,doi,arxiv,oa,url,type}=p;
-      catalog[k]={where:info.where,bytes:info.bytes,it:{id,title,authors,year,date,domain,venue,venueShort,doi,arxiv,oa,url,type}};
+      catalog[k]={source:info.source||catalog[k]?.source,where:info.where,bytes:info.bytes,it:{id,title,authors,year,date,domain,venue,venueShort,doi,arxiv,oa,url,type}};
     }else delete catalog[k];
     await db.write('catalog',catalog);
   }
@@ -170,13 +194,15 @@ window.PaperPDF=(()=>{
           if(!blob)continue;
           info=await saveFile(id,blob);
         }
-        if(info.bytes)break;
+        if(info.bytes){info.source=url;break;}
       }
     }
     if(info.bytes){
       if(catalog[k]?.where!==info.where||catalog[k]?.bytes!==info.bytes)await record(p,info);
       if(!D.index[p.id])D.save({it:p,sum:RR.quickSummary(p)}).catch(()=>{});
-      paint(p,'');return;
+      paint(p,'');
+      if(mm(p)&&['import','save'].includes(op))document.dispatchEvent(new CustomEvent('mm-ready',{detail:k}));
+      return;
     }
     if(catalog[k])await record(p,{});
     paint(p,op==='check'?'':!navigator.onLine?'Offline · import a downloaded PDF.':'No readable PDF. Open the publisher, then import your permitted download.');
@@ -206,7 +232,7 @@ window.PaperPDF=(()=>{
   }
   async function visit(p){
     await ready;
-    const auto=gated(p)&&RR.campus.on&&enabled()&&!navigator.connection?.saveData&&navigator.onLine;
+    const auto=(mm(p)||gated(p)&&RR.campus.on)&&enabled()&&!navigator.connection?.saveData&&navigator.onLine;
     if(!auto&&!catalog[identity(p)])return;
     return queue(p,auto?'auto':'check');
   }
@@ -243,9 +269,9 @@ window.PaperPDF=(()=>{
   }
   function settings(){
     return '<h4>Offline PDFs</h4><p class="hint" id="pdfTotal">'+total()+'</p>'+
-      '<label class="toggle"><input type="checkbox" id="campusPDF" '+(enabled()?'checked':'')+'> Save subscription papers I open on campus</label>'+
+      '<label class="toggle"><input type="checkbox" id="campusPDF" '+(enabled()?'checked':'')+'> Save ACM MM papers I open and subscription papers on campus</label>'+
       '<p class="hint small">'+(native?'Removable SD card first, otherwise device storage. App files are removed on uninstall.':'Connect a folder below or use browser storage (512 MB PDF limit).')+' Up to 60 MB per file. Save only permitted personal copies. If login is required, download from the publisher and use Import PDF.</p>';
   }
   document.addEventListener('change',e=>{if(e.target.id==='campusPDF')localStorage.setItem('pis.campus.pdf',e.target.checked?'on':'off');});
-  return {openCopy,canSave:p=>sources(p).length>0,receive,queue,visit,mount,settings,ready,has:p=>!!catalog[identity(p)],list:()=>Object.values(catalog).map(r=>r.it)};
+  return {mm,identity,openCopy,canSave:p=>sources(p).length>0,receive,queue,visit,mount,settings,ready,has:p=>!!catalog[identity(p)],list:()=>Object.values(catalog).map(r=>r.it)};
 })();

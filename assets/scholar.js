@@ -101,7 +101,7 @@ window.PaperAgents = (() => {
     const at=list.findIndex(s=>s.arch);
     const points=dk.sc.hits.Results.filter(r=>!r.src.startsWith('Table')).slice(0,3).map(r=>r.text);
     list.splice(at+1,0,{type:'stats',results:true,title:'Reported results',points,
-      text:points.length?'':dk.sc.tables.length?'Inspect the extracted tables in Scholar.':'No numerical results identified in the available text.'});
+      text:points.length?'':dk.fig?.resultPages?.length?'Swipe for original PDF pages or inspect experiments below.':dk.sc.tables.length?'Inspect the extracted tables in Scholar.':'No numerical results identified in the available text.'});
     return list;
   }
   function outline(dk){
@@ -191,6 +191,10 @@ window.PaperAgents = (() => {
       const img=make('img');img.alt=g.caption||'Original figure';img.referrerPolicy='no-referrer';
       const advance=()=>{if(urls.length) img.src=urls.shift();else img.replaceWith(make('p','Image unavailable. Check the original paper.'));};
       img.onerror=advance;body.append(img,make('p',g.caption));advance();
+      if(g.pdf){
+        const link=make('a','PDF page '+g.page+' ↗');
+        link.href=RR.safeUrl(g.pdf);link.target='_blank';link.rel='noopener noreferrer';body.append(link);
+      }
       if(dk.fig.ctxOf?.[g.n])body.append(make('p',dk.fig.ctxOf[g.n]));
     }else{
       body.append(make('h3',dk.pdfWait?'Getting the original diagram from the PDF…':dk.loading?'Looking for original figures…':'Original diagram not available here'));
@@ -233,12 +237,18 @@ window.PaperAgents = (() => {
   function results(dk){
     const {hits,tables}=dk.sc;
     section('Experimental setup',hits.Protocol,3);
+    for(const g of dk.fig?.resultPages||[]){
+      const link=make('a',g.caption+' · PDF page '+g.page+' ↗');
+      link.href=RR.safeUrl(g.pdf);link.target='_blank';link.rel='noopener noreferrer';
+      const img=make('img');img.src=g.src;img.alt=g.caption;img.loading='lazy';
+      body.append(link,img);
+    }
     if(tables.length){
       body.append(make('h3','Compare reported values'),make('p','Extracted tables may omit rows, columns or spanning headers. Check the original before citing. Differences are arithmetic only.'));
       tables.forEach(table);
     }
     const lines=hits.Results.filter(r=>!r.src.startsWith('Table'));
-    if(!lines.length&&!tables.length)body.append(make('p','No numerical results located. Check the source for plots and image-only tables.'));
+    if(!lines.length&&!tables.length&&!dk.fig?.resultPages?.length)body.append(make('p','No numerical results located. Check the source for plots and image-only tables.'));
     section('Results in context',lines,8);
     section('Ablations',hits.Ablation,4);
     section('Limitations',hits.Limitations);

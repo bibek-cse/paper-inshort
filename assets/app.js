@@ -546,8 +546,10 @@ function openDeck(it, push = true) {
   if(it.type==='paper'){
     // Let fast swipes pass without initiating publisher downloads.
     setTimeout(async()=>{
-      await campusReady;
-      if(S.deck===dk)PaperPDF.visit(it);
+      if(!PaperPDF.mm(it))await campusReady;
+      if(S.deck!==dk)return;
+      await PaperPDF.visit(it);
+      if(PaperPDF.mm(it))await mmEvidence(dk);
     },1000);
   }
   if (dk.loading) openSaved(it, dk);
@@ -656,6 +658,21 @@ async function keepOffline(it) {
 const slideKey = x => !x ? '' : x.cover ? 'cover' : x.gallery ? 'gallery' : x.src ? 'src' : x.type === 'figfull' ? 'fig' + x.fig?.n
   : x.type === 'table' ? 'tab' + x.table.n : x.type === 'algo' ? 'alg' + x.algo.n : x.arch ? 'arch' : x.type || x.title || '';
 const TAIL = /^(limits|conclusion|related|quiz|guide|src)$/;
+// Also runs for old decks and offline copies, independently of web enrichment.
+async function mmEvidence(dk){
+  if(!window.PdfFigures||S.deck!==dk||!PaperPDF.has(dk.it))return;
+  dk.pdfWait=true;
+  const pics=await PdfFigures.get(dk.it,null).catch(()=>[]);
+  dk.pdfWait=false;
+  if(S.deck!==dk||!pics.length)return;
+  dk.mmPics=pics;
+  dk.fig=PdfFigures.merge(dk.fig,pics,dk.text,dk.it);
+  dk.storyKey=null;
+  build();show();
+}
+document.addEventListener('mm-ready',e=>{
+  if(S.deck&&PaperPDF.identity(S.deck.it)===e.detail)mmEvidence(S.deck);
+});
 async function pdfFigures(dk) {   // "Get the missing figures from the PDF"
   dk.pdfWait = true; show();
   const before = dk.fig.figs.length, pics = await PdfFigures.get(dk.it, PdfFigures.missing(dk.fig)).catch(() => []);
@@ -706,7 +723,7 @@ async function enrich(it, dk) {
   });
   const figureP = figP.then(fig => {
     if (S.deck !== dk) return;
-    dk.fig = fig;
+    dk.fig = dk.mmPics ? PdfFigures.merge(fig,dk.mmPics,dk.text,it) : fig;
     updatePaperConcept(it, dk.text, dk.fig);
     refresh();
     if (!fig) return;
@@ -733,7 +750,7 @@ async function enrich(it, dk) {
     : Promise.resolve();
   // The diagram may exist only in the PDF. Read it when the web version has no architecture or overview figure and the paper is open.
   const pdfP = Promise.all([textP, figureP]).then(async () => {
-    if (!window.PdfFigures || S.deck !== dk || (dk.fig?.arch && dk.fig.arch.kind !== 'Original figure') || !RR.isOpen(it) || navigator.connection?.saveData || !navigator.onLine) return;
+    if (PaperPDF.mm(it) || !window.PdfFigures || S.deck !== dk || (dk.fig?.arch && dk.fig.arch.kind !== 'Original figure') || !RR.isOpen(it) || navigator.connection?.saveData || !navigator.onLine) return;
     dk.pdfWait = true; refresh();
     const pics = await PdfFigures.get(it, dk.fig ? PdfFigures.missing(dk.fig) : null).catch(() => []);
     dk.pdfWait = false;
@@ -746,12 +763,12 @@ async function enrich(it, dk) {
   refresh();
   await aiP;
   if (S.deck !== dk) return;
-  if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
+  if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it, fig: window.PdfFigures ? PdfFigures.storable(dk.fig) : dk.fig }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
   try { RR.cache.set((window.PaperAgents ? 'scholar-book5:' : 'deck-v7:') + it.id, {
     sum: dk.sum, fig: window.PdfFigures ? PdfFigures.storable(dk.fig) : dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
-  RR.disk.save({ ...dk, it }).catch(() => {});
+  RR.disk.save({ ...dk, it, fig: window.PdfFigures ? PdfFigures.storable(dk.fig) : dk.fig }).catch(() => {});
 }
 function build() {
   const dk = S.deck, { it, sum } = dk, isPaper = it.type === 'paper';
@@ -795,6 +812,12 @@ function build() {
         type: 'figfull', fig: dk.fig.arch, kicker: (dk.fig.arch.kind || 'Architecture') + ' · full view',
         note: dk.fig.ctxOf?.[dk.fig.arch.n] || ''
       });
+  }
+  if(isPaper && dk.fig?.resultPages?.length){
+    const at=slides.findIndex(s=>s.type==='stats');
+    slides.splice(at<0?slides.length:at+1,0,...dk.fig.resultPages.map(g=>({
+      type:'pdfpage'+g.page,originalPage:g,results:true,title:g.caption,short:'PDF p. '+g.page
+    })));
   }
   if (isPaper && !slides.some(s => s.type === 'related')) slides.push({ type: 'related', icon: '🔗', title: 'Related & SOTA papers' });
   if (isPaper || it.url) slides.push({ src: true });
@@ -904,6 +927,13 @@ function slideHTML(s, i, n) {
     <p class="hint small">The authors’ own contribution list · ${A(srcOfText(dk), esc(cite(dk.it)), 'cite')}</p></div>`;
   if (s.type === 'findings') return `<div class="slide">${head}<div class="probs">${s.points.map(x => `<div class="prob res">${rich(x)}</div>`).join('')}</div>
     <p class="hint small">Sentences from the experiments section</p></div>`;
+  if(s.originalPage){
+    const g=s.originalPage;
+    return `<div class="slide">${num}<h3>${esc(g.caption)}</h3>
+      <p class="hint">Original PDF · page ${g.page} · Tap to zoom</p>
+      <img style="width:100%;max-height:55vh;object-fit:contain" src="${esc(g.src)}" alt="${esc(g.caption)}" data-zoom data-n="${g.n}">
+      ${A(g.pdf,'Open source page ↗','mini-btn')}</div>`;
+  }
   if (s.type === 'stats') return `<div class="slide">${head}${s.text?'<p>'+rich(s.text)+'</p>':''}
     ${s.stats?.length ? `<div class="stats">${s.stats.map(x => `<div class="stat"><b>${esc(x.v)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>` : ''}${ul(s.points)}</div>`;
   if (s.type === 'chips') return `<div class="slide">${head}<div class="dchips">${s.chips.map(c => `<span>${esc(c)}</span>`).join('')}</div><p class="hint">${esc(s.note || '')}</p></div>`;
@@ -1047,8 +1077,8 @@ function onStageClick(e) {
 /* Full-screen figure viewer: swipe / arrows between ALL figures of the paper, double-tap or +/- to zoom */
 const LB = { list: [], i: 0, zoom: 1 };
 function openLightbox(n, fallbackSrc) {
-  const dk = S.deck, figs = dk?.fig?.figs || [];
-  LB.list = figs.length ? figs.flatMap(g => (g.srcs?.length?g.srcs:[g.src]).map(u=>({ src:dk.crops[u]||u,cap:`Figure ${g.n}. ${g.caption}`,n:g.n }))) : [{src:fallbackSrc,cap:'',n:0}];
+  const dk = S.deck, figs = [...(dk?.fig?.figs||[]),...(dk?.fig?.resultPages||[])];
+  LB.list = figs.length ? figs.flatMap(g => (g.srcs?.length?g.srcs:[g.src]).map(u=>({ src:dk.crops[u]||u,pdf:g.pdf,cap:g.resultPage?`${g.caption} · PDF page ${g.page}`:`Figure ${g.n}. ${g.caption}`,n:g.n }))) : [{src:fallbackSrc,cap:'',n:0}];
   const hit=LB.list.findIndex(x=>x.n===n && x.src===fallbackSrc);
   LB.i = hit>=0?hit:Math.max(0,LB.list.findIndex(x=>x.n===n)); LB.zoom = 1; drawLightbox(); $('#zoom').classList.remove('hidden');
 }
@@ -1058,7 +1088,7 @@ function drawLightbox() {
   z.querySelector('.lb-cap').innerHTML = rich(cur.cap);
   z.querySelector('.lb-count').textContent = LB.list.length > 1 ? `${LB.i + 1} / ${LB.list.length}` : '';
   const src = it ? RR.sourceOf(it) : null, a = z.querySelector('.lb-src');
-  if (src && safe(src.url)) { a.href = safe(src.url); a.textContent = cite(it); a.classList.remove('hidden'); } else a.classList.add('hidden');
+  if (src && safe(src.url)) { a.href = safe(cur.pdf)||safe(src.url); a.textContent = cite(it); a.classList.remove('hidden'); } else a.classList.add('hidden');
   z.querySelector('.lb-dots').innerHTML = LB.list.length > 1 ? LB.list.map((_, k) => `<i class="${k === LB.i ? 'on' : ''}"></i>`).join('') : '';
 }
 function lbStep(d) { if (LB.list.length < 2) return; LB.i = (LB.i + d + LB.list.length) % LB.list.length; LB.zoom = 1; drawLightbox(); $('#zoom .lb-stage').scrollTo(0, 0); }
