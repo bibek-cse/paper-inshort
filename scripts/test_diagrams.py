@@ -51,13 +51,32 @@ def check(browser,origin,shots=None):
     expect(page.locator('#chapters')).to_contain_text('Fig. 1',timeout=60000)
     page.locator('#chapters button',has_text='Method').first.click()
     stage=page.locator('#deckStage')
-    expect(stage).to_contain_text('Original figure')
-    expect(stage).to_contain_text('Architecture of the proposed model')
+    slide=stage.locator('.slide.methodOnly')
+    expect(slide).to_contain_text('Figure 1')
+    expect(slide.locator('.methodMap,details,h3,.storyMark')).to_have_count(0)      # the diagram alone
     img=stage.locator('.figimgs img').first
     until(page,"()=>{const i=document.querySelector('#deckStage .figimgs img');return !!i&&i.complete&&i.naturalWidth>400}")
     size=img.evaluate('i=>[i.naturalWidth,i.naturalHeight,i.src]')
     assert size[0]/size[1]>2.5 and '/figs/pdf/2411.07231-1.webp' in size[2],size       # only the drawing, no text around it
+    # lengthwise on an upright phone and filling most of the slide; upright once the screen itself turns
+    until(page,"()=>!!document.querySelector('.methodFig img.placed.turned')")
+    box=img.bounding_box(); room=stage.bounding_box()
+    assert box['height']>box['width'] and box['height']>room['height']*.8,(box,room)
+    expect(slide.locator('.turnHint')).to_be_visible()
     if shots: page.screenshot(path=shots+'/deck.png')
+    img.click()
+    until(page,"()=>!!document.querySelector('#zoom:not(.hidden) img.turned')")
+    full=page.locator('#zoom img').bounding_box()
+    assert full['height']>full['width'] and full['height']>=box['height']*.95 and full['x']>=-1 and full['x']+full['width']<=391,full
+    if shots: page.screenshot(path=shots+'/full.png')
+    page.click('[data-lb=in]'); assert page.locator('#zoom img').bounding_box()['height']>full['height']*1.9
+    assert page.evaluate("()=>{const s=document.querySelector('.lb-stage');s.scrollTo(0,0);return document.querySelector('#zoom img').getBoundingClientRect().top>=s.getBoundingClientRect().top-1}")   # every edge can be reached
+    page.click('[data-lb=close]')
+    page.set_viewport_size({'width':844,'height':390})
+    until(page,"()=>!!document.querySelector('.methodFig img.placed:not(.turned)')")
+    if shots: page.screenshot(path=shots+'/landscape.png')
+    page.set_viewport_size({'width':390,'height':844})
+    until(page,"()=>!!document.querySelector('.methodFig img.placed.turned')")
     page.click('#deckAsk'); page.locator('#scholar nav button',has_text='Method').click()
     expect(page.locator('#scholar')).to_contain_text('Original · Figure 1 · architecture')
     if shots: page.screenshot(path=shots+'/scholar.png')

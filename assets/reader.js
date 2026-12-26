@@ -230,6 +230,7 @@ window.Reader=(()=>{
     const color=s.results||s.table||s.type==='stats'?'mint':s.arch||s.type==='figfull'||s.learn==='steps'?'focus':s.type==='quiz'||s.short==='Example'?'amber':'accent';
     sl.dataset.tone=color;
     if(it.type==='paper')sl.dataset.shade=dk.i%2?'light':'dark';
+    if(sl.classList.contains('methodOnly'))return;   // the diagram stands alone
     const strip=make('div','storyMark');
     strip.append(make('span','storyIndex',String(dk.i+1).padStart(2,'0')),make('span','storyKind',s.type==='figfull'?'Original figure '+s.fig.n:s.note===true?'Reading notes':s.cover?(it.type==='paper'?'Paper brief':it.type==='idea'?'Research idea':'Concept brief'):kind),art(it.domain));
     sl.prepend(strip);

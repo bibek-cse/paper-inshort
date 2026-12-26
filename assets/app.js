@@ -557,7 +557,7 @@ function openDeck(it, push = true) {
   // Reuse a completed deck on repeat visits, including on slow connections.
   const cached = it.type === 'paper' && !RR.hasVisuals(it) ? RR.cache.get((window.PaperAgents ? 'scholar-book5:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
-    text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
+    text: cached?.text, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
   dk.related.forEach(x => { S.extra[x.id] = x; });
   dk.loading = it.type === 'paper' && !cached; dk.hi = 0; RR.setFocus(it.id);
@@ -714,6 +714,7 @@ async function pdfFigures(dk) {   // "Get the missing figures from the PDF"
   const added = dk.fig.figs.length - before; toast(added ? `+${added} original figure${added === 1 ? '' : 's'} from the PDF` : 'No more figures could be read from this PDF');
   build(); show();
 }
+const preload = (urls, priority = 'auto') => urls.forEach(u => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.fetchPriority = priority; im.src = u; });
 async function enrich(it, dk) {
   // New slides are added after the ones already seen, so nothing is missed and the slide being read never jumps.
   const refresh = () => {
@@ -721,6 +722,8 @@ async function enrich(it, dk) {
     const before = dk.slides.length, cur = slideKey(dk.slides[dk.i]);
     build();
     const now = slideKey(dk.slides[dk.i]);
+    const shown = now === 'arch' && now === cur && methodFig(dk) && $('#deckStage .methodFig img');
+    if (shown && [...document.querySelectorAll('#deckStage .methodFig img')].map(x => x.getAttribute('src')).join() === figSrcs(dk, dk.fig.arch).join()) return paintProgress();
     if (now !== cur || /^(cover|loading|arch|related|stats)$/.test(now) || dk.slides[dk.i]?.type==='figfull') show(); else paintProgress();
     if (dk.slides.length >= before + 3 && dk.i > 0) toast(`+${dk.slides.length - before} slides from the full paper`);
   };
@@ -757,10 +760,12 @@ async function enrich(it, dk) {
     if (S.deck !== dk) return;
     dk.fig = dk.originalPics ? PdfFigures.merge(fig,dk.originalPics,dk.text,it) : fig;
     updatePaperConcept(it, dk.text, dk.fig);
+    const main = dk.fig?.arch ? (dk.fig.arch.srcs || [dk.fig.arch.src]).filter(Boolean) : [];
+    preload(main.map(u => dk.crops[u] || u), 'high');
     refresh();
     if (!fig) return;
     // Cropping is optional and must not delay slide availability.
-    const urls = [...new Set(fig.figs.filter(g=>!g.preview).flatMap(g => g.srcs || [g.src]).filter(Boolean).slice(0, 16))];
+    const urls = [...new Set([...main.filter(u => !fig.arch?.preview), ...fig.figs.filter(g=>!g.preview).flatMap(g => g.srcs || [g.src])].filter(Boolean).slice(0, 16))];
     if(navigator.connection?.saveData)return;
     async function cropNext(){
       while(urls.length&&S.deck===dk){
@@ -933,7 +938,8 @@ function slideHTML(s, i, n) {
       <div class="ffwrap n${Math.min(srcs.length, 4)}">${srcs.map(u => `<img src="${esc(u)}" fetchpriority="high" alt="Figure ${g.n}" referrerpolicy="no-referrer" decoding="async" data-zoom="${g.n}">`).join('')}</div>
       <p class="ff-hint">Tap to enlarge · Swipe to browse</p>${visualCredit(dk.fig)}
       <div class="ff-cap ${open ? 'open' : ''}" data-cap><b>Figure ${g.n}.</b> ${rich(g.caption)}${s.note ? `<span class="ff-note"><b>In the text:</b> ${rich(s.note)}</span>` : ''}</div>
-      <p class="hint small">${open ? '' : 'Tap caption to expand · '}Source: ${A(g.pdf||RR.sourceOf(it).url, esc(cite(it)+(g.page?' · PDF p. '+g.page:'')), 'cite')}</p></div>`;
+      <p class="hint small">${open ? '' : 'Tap caption to expand · '}Source: ${A(g.pdf||RR.sourceOf(it).url, esc(cite(it)+(g.page?' · PDF p. '+g.page:'')), 'cite')}</p>
+      ${RR.hasLLM() && it.type === 'paper' && g.n === dk.fig?.arch?.n ? `<button class="explain-btn" data-explain>${dk.explain ? 'Hide explanation' : '🔍 Explain this figure with AI'}</button>${dk.explain ? explainHTML(g) : ''}` : ''}</div>`;
   }
   if (s.type === 'abstract') return `<div class="slide">${head}<div class="legend"><span class="r-prob">problem</span><span class="r-idea">idea</span><span class="r-meth">method</span><span class="r-res">result</span></div>
     <p class="abs">${s.parts.map(x => `<span class="${x.r ? 'r-' + x.r : ''}">${esc(x.t)}</span>`).join(' ')}</p><p class="hint small">Full abstract of ${A(RR.sourceOf(dk.it).url, esc(cite(dk.it)), 'cite')}</p></div>`;
@@ -989,23 +995,31 @@ function slideHTML(s, i, n) {
   if (s.src) return srcSlide(num);
   return `<div class="slide">${num}<h3><span class="ico">${esc(s.icon || '•')}</span>${esc(s.title)}</h3>${s.text ? `<p>${rich(s.text)}</p>` : ''}${ul(s.points)}${flow(s.flow)}</div>`;
 }
+// Method slide: only the authors' diagram, as large as the screen allows. A wide diagram is drawn
+// lengthwise (its top at the right edge), so it reads upright when the phone is turned sideways.
+const figSrcs = (dk, g) => (g.srcs?.length ? g.srcs : [g.src]).map(u => dk.crops[u] || u);
+function methodFig(dk) { const g = dk.fig?.arch; return g && (g.src || g.srcs?.length) && !dk.deadFigs?.has(g.src || g.srcs[0]) ? g : null; }
 function archSlide(s, num) {
-  const dk = S.deck, it = dk.it, f = dk.fig, fig = f && (dk.figSel || f.arch);
-  let box = '';
-  if (it.type === 'paper') {
-    if (fig) {
-      box = `${figHTML(fig, 'Figure')}
-        ${f.figs.length > 1 ? `<div class="thumbs">${f.figs.map(g => `<button data-fig="${g.n}" class="${g.n === fig.n ? 'on' : ''}">Fig ${g.n}</button>`).join('')}</div>` : ''}
-        <button class="explain-btn" data-explain>${dk.explain ? 'Hide explanation' : fig.kind === 'Architecture' ? '🔍 Explain this architecture' : '🔍 Explain this figure'}</button>${dk.explain ? explainHTML(fig) : ''}`;
-    }
-  }
-  const paper=it.type==='paper';
-  const diagram=paper?(window.PaperAgents?.outline(dk) || MethodView.paper(s,it)):flow(s.flow);
-  const source=paper?A(it.pdf || RR.readUrl(it),it.pdf?'Open PDF':'View paper','methodSource'):'';
-  const tools=paper?'<div class="methodTools"><button data-proof>Check evidence</button>'+source+'</div>':'';
-  const summary=fig?'<details class="methodExtra"><summary>View method outline</summary>'+diagram+'</details>':diagram;
-  return '<div class="slide arch">'+num+'<div class="methodKicker">'+(fig?'Original figure'+(fig.pdf?' · from the PDF':''):dk.pdfWait?'Getting the original diagram from the PDF…':paper?'Method overview':'Workflow')+'</div><h3>'+esc(s.title)+'</h3>'+box+summary+
-    (s.text?'<p>'+rich(s.text)+'</p>':'')+ul(s.points)+tools+'</div>';
+  const dk = S.deck, it = dk.it, paper = it.type === 'paper', fig = paper && methodFig(dk);
+  if (fig) return `<div class="slide arch methodOnly">${num}
+    <div class="figimgs methodFig">${figSrcs(dk, fig).map(u => `<img src="${esc(u)}" fetchpriority="high" alt="Figure ${fig.n}. ${esc(plain(fig.caption).slice(0, 160))}" referrerpolicy="no-referrer" decoding="async" data-zoom data-n="${fig.n}">`).join('')}</div>
+    <p class="methodCap"><b>Figure ${fig.n}</b><span class="turnHint">Turn your phone sideways</span>${A(fig.pdf || RR.sourceOf(it).url, esc(cite(it) + (fig.page ? ' · PDF p. ' + fig.page : '')), 'cite')}</p></div>`;
+  // the diagram comes first: no text outline while it may still arrive
+  if (paper && (dk.pdfWait || dk.loading && (dk.fig === undefined || !dk.fig?.arch && RR.isOpen(it))))
+    return `<div class="slide arch methodOnly">${num}<div class="methodFig wait"><span class="spin">Getting the original diagram…</span></div></div>`;
+  const diagram = paper ? (window.PaperAgents?.outline(dk) || MethodView.paper(s, it)) : flow(s.flow);
+  return `<div class="slide arch">${num}<div class="methodKicker">${paper ? 'Method overview' : 'Workflow'}</div><h3>${esc(s.title)}</h3>${diagram}${s.text ? `<p>${rich(s.text)}</p>` : ''}${ul(s.points)}
+    ${paper ? `<div class="methodTools">${A(it.pdf || RR.readUrl(it), it.pdf ? 'Open PDF' : 'View paper', 'methodSource')}</div>` : ''}</div>`;
+}
+const turnGain = (w, h, W, H) => Math.min(W / h, H / w) / Math.min(W / w, H / h);   // how much larger a w×h picture gets when drawn lengthwise in W×H
+function fitMethod(box) {
+  const place = () => box.querySelectorAll('img').forEach(im => {
+    if (!im.complete || !im.naturalWidth || !box.clientHeight) return;
+    im.classList.toggle('turned', turnGain(im.naturalWidth, im.naturalHeight, box.clientWidth, box.clientHeight) > 1.12);
+    im.classList.add('placed');
+  });
+  box.querySelectorAll('img').forEach(im => im.addEventListener('load', place));
+  new ResizeObserver(place).observe(box); place();
 }
 function explainHTML(fig) {
   const dk = S.deck, it = dk.it, e = dk.explain, f = dk.fig, ref = `<p class="hint small">Source: ${A(f.html, esc(cite(it)) + ' — full text')}</p>`;
@@ -1023,7 +1037,7 @@ function explainHTML(fig) {
 async function doExplain() {
   const dk = S.deck; if (dk.explain) { dk.explain = null; return show(); }
   dk.explain = 'loading'; show();
-  const fig = dk.figSel || dk.fig.arch, ctxFig = { ...dk.fig, arch: fig };
+  const fig = dk.fig.arch, ctxFig = { ...dk.fig, arch: fig };
   if (RR.hasLLM()) { try { dk.explain = { ai: await RR.aiArch(dk.it, ctxFig) }; } catch (e) { toast('AI failed — showing excerpts'); dk.explain = { ctx: dk.fig.context }; } }
   else dk.explain = { ctx: dk.fig.context };
   if (S.deck === dk) show();
@@ -1053,7 +1067,7 @@ function paintProgress() {   // progress bar + counter only: the slide itself st
   Reader.progress(dk);
   if (num?.firstChild) num.firstChild.textContent = `${dk.i + 1} / ${n}`;
   // fetch the next slides' images ahead, so each one is ready when you swipe
-  if(!navigator.connection?.saveData)dk.slides.slice(dk.i + 1, dk.i + 3).filter(x => x.type === 'figfull').forEach(x => (x.fig.srcs || [x.fig.src]).forEach(u => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = dk.crops[u] || u; }));
+  if(!navigator.connection?.saveData)dk.slides.slice(dk.i + 1, dk.i + 3).map(x => x.type === 'figfull' ? x.fig : x.arch && methodFig(dk)).filter(Boolean).forEach(g => preload(figSrcs(dk, g)));
 }
 function show() {
   const dk = S.deck; if (!dk || !dk.ready) return;
@@ -1062,13 +1076,15 @@ function show() {
   st.dataset.direction=Number(st.dataset.i)>i?'back':'forward';
   st.innerHTML = slideHTML(slides[i], i, slides.length); st.dataset.i = i;
   const sl = st.querySelector('.slide'); if (same) sl.scrollTop = prev; else sl.classList.add('enter');
-  if (window.PaperAgents && dk.it.type==='paper' && sl) PaperAgents.action(sl, slides[i]);
+  const plainFig = sl?.classList.contains('methodOnly');
+  if (window.PaperAgents && dk.it.type==='paper' && sl && !plainFig) PaperAgents.action(sl, slides[i]);
   if(sl){
     Reader.decorate(sl,dk);
     if(slides[i].cover||slides[i].src)PaperPDF.mount(sl,dk.it);
     if(same)sl.scrollTop=prev;
   }
   st.querySelectorAll('.ffwrap,.figimgs').forEach(Reader.fitPanels);
+  st.querySelectorAll('.figimgs.methodFig').forEach(fitMethod);
   st.querySelectorAll('img[data-zoom]').forEach(im => im.addEventListener('error', () => {
     const wrap=im.closest('.figimgs,.ffwrap');im.remove();
     if(wrap)Reader.fitPanels(wrap);
@@ -1081,6 +1097,7 @@ function show() {
       if(next){build();show();return;}
       sl.querySelector('.figureJump')?.remove();wrap.closest('.figbox')?.remove();return;
     }
+    if(sl.classList.contains('methodOnly')){const g=dk.fig.arch;(dk.deadFigs??=new Set()).add(g.src||g.srcs[0]);return show();}
     const arch=dk.slides.find(s=>s.arch);
     if(arch && (sl.classList.contains('arch')||slides[i]?.fig?.n===dk.fig?.arch?.n)){
       const box=wrap.closest('.figbox')||wrap;
@@ -1105,8 +1122,7 @@ function onStageClick(e) {
   if(e.target.closest('.methodMap,.methodExtra,.methodNote'))return;
   const vb = e.target.closest('[data-venue]'); if (vb) return showVenue(vb.dataset.venue);
   const z = e.target.closest('[data-zoom]');
-  if (z) return openLightbox(+(z.dataset.n || z.dataset.zoom) || 0, z.src);
-  const f = e.target.closest('[data-fig]'); if (f) { dk.figSel = dk.fig.figs.find(g => g.n === +f.dataset.fig); dk.explain = null; return show(); }
+  if (z) return openLightbox(+(z.dataset.n || z.dataset.zoom) || 0, z.src, z.classList.contains('turned'));
   const rel = e.target.closest('[data-rel]'); if (rel) { const r = S.extra[rel.dataset.rel] || findItem(rel.dataset.rel); if (r) openDeck(r); return; }
   if (e.target.closest('[data-cap]')) { const n=dk.slides[dk.i].fig?.n; dk.capOpen=dk.capOpen===n?null:n; return show(); }
   if (e.target.closest('[data-retry]')) { RR.resetDown(); dk.fig = undefined; dk.text = undefined; dk.busy = false; dk.loading = true; build(); show(); enrich(dk.it, dk); return; }
@@ -1120,16 +1136,17 @@ function onStageClick(e) {
   const r = e.currentTarget.getBoundingClientRect(); step(e.clientX - r.left < r.width * 0.3 ? -1 : 1);
 }
 /* Full-screen figure viewer: swipe / arrows between ALL figures of the paper, double-tap or +/- to zoom */
-const LB = { list: [], i: 0, zoom: 1 };
-function openLightbox(n, fallbackSrc) {
+const LB = { list: [], i: 0, zoom: 1, turn: false };
+function openLightbox(n, fallbackSrc, turn = false) {
+  LB.turn = turn;
   const dk = S.deck, figs = [...(dk?.fig?.figs||[]),...(dk?.fig?.resultPages||[])];
   LB.list = figs.length ? figs.flatMap(g => (g.srcs?.length?g.srcs:[g.src]).map(u=>({ src:dk.crops[u]||u,pdf:g.pdf,cap:g.resultPage?`${g.caption} · PDF page ${g.page}`:`Figure ${g.n}. ${g.caption}`,n:g.n }))) : [{src:fallbackSrc,cap:'',n:0}];
   const hit=LB.list.findIndex(x=>x.n===n && x.src===fallbackSrc);
-  LB.i = hit>=0?hit:Math.max(0,LB.list.findIndex(x=>x.n===n)); LB.zoom = 1; drawLightbox(); $('#zoom').classList.remove('hidden');
+  LB.i = hit>=0?hit:Math.max(0,LB.list.findIndex(x=>x.n===n)); LB.zoom = 1; $('#zoom').classList.remove('hidden'); drawLightbox();
 }
 function drawLightbox() {
   const z = $('#zoom'), it = S.deck?.it, cur = LB.list[LB.i];
-  z.querySelector('img').src = cur.src; z.querySelector('img').style.width = (LB.zoom * 100) + '%';
+  z.classList.toggle('turn', LB.turn); z.querySelector('img').src = cur.src; lbFit();
   z.querySelector('.lb-cap').innerHTML = rich(cur.cap);
   z.querySelector('.lb-count').textContent = LB.list.length > 1 ? `${LB.i + 1} / ${LB.list.length}` : '';
   const src = it ? RR.sourceOf(it) : null, a = z.querySelector('.lb-src');
@@ -1137,7 +1154,19 @@ function drawLightbox() {
   z.querySelector('.lb-dots').innerHTML = LB.list.length > 1 ? LB.list.map((_, k) => `<i class="${k === LB.i ? 'on' : ''}"></i>`).join('') : '';
 }
 function lbStep(d) { if (LB.list.length < 2) return; LB.i = (LB.i + d + LB.list.length) % LB.list.length; LB.zoom = 1; drawLightbox(); $('#zoom .lb-stage').scrollTo(0, 0); }
-function lbZoom(f) { LB.zoom = Math.min(4, Math.max(1, f)); $('#zoom img').style.width = (LB.zoom * 100) + '%'; }
+function lbZoom(f) { LB.zoom = Math.min(4, Math.max(1, f)); lbFit(); }
+// Opened from the Method slide, the viewer keeps the lengthwise direction. The frame has the turned size, so a zoomed picture scrolls normally.
+function lbFit() {
+  const st = $('#zoom .lb-stage'), box = $('#zoom .lb-pic'), im = $('#zoom img'), w = im.naturalWidth, h = im.naturalHeight, W = st.clientWidth, H = st.clientHeight;
+  const on = LB.turn && w && h && W && H;
+  box.style.cssText = im.style.cssText = ''; im.classList.remove('turned');
+  if (!on) { im.style.width = (LB.zoom * 100) + '%'; return; }
+  const lengthwise = turnGain(w, h, W, H) > 1.12, k = (lengthwise ? Math.min(W / h, H / w) : Math.min(W / w, H / h)) * LB.zoom;
+  Object.assign(box.style, { display: 'block', width: (lengthwise ? h : w) * k + 'px', height: (lengthwise ? w : h) * k + 'px' });
+  Object.assign(im.style, { width: w * k + 'px', height: h * k + 'px' });
+  if (lengthwise) { im.classList.add('turned'); im.style.left = h * k + 'px'; }
+  st.scrollTo((st.scrollWidth - W) / 2, (st.scrollHeight - H) / 2);
+}
 
 // ---------------------------------------------------------------- Venue explorer (CORE / CCF rank, deadlines, stats, links)
 function venueHTML(v) {
@@ -1197,7 +1226,7 @@ const QUICK = ['Explain this paper simply, step by step', 'Explain the architect
 function askContext() {
   const dk = S.deck; if (!dk) return '';
   const s = dk.slides[dk.i] || {}, f = dk.fig;
-  if (s.arch && f?.arch) return `Figure ${(dk.figSel || f.arch).n} (architecture): ${plain((dk.figSel || f.arch).caption)}`;
+  if (s.arch && f?.arch) return `Figure ${f.arch.n} (architecture): ${plain(f.arch.caption)}`;
   if (s.type === 'figure' || s.type === 'figfull') return `Figure ${s.fig.n}: ${plain(s.fig.caption)}`;
   if (s.type === 'table') return `Table ${s.table.n}: ${plain(s.table.caption)}`;
   if (s.type === 'algo') return `Algorithm ${s.algo.n}: ${plain(s.algo.caption)}`;
@@ -1579,6 +1608,8 @@ function wire() {
     const b = e.target.closest('[data-lb]'); if (!b) return;
     const a = b.dataset.lb; if (a === 'close') zb.classList.add('hidden'); else if (a === 'prev') lbStep(-1); else if (a === 'next') lbStep(1); else if (a === 'in') lbZoom(LB.zoom + 1); else if (a === 'out') lbZoom(LB.zoom - 1);
   });
+  zb.querySelector('img').addEventListener('load', lbFit);
+  addEventListener('resize', () => { if (!zb.classList.contains('hidden')) lbFit(); });
   zb.querySelector('.lb-stage').addEventListener('click', () => { const t = Date.now(); if (t - lastTap < 300) { lbZoom(LB.zoom > 1 ? 1 : 2.5); lastTap = 0; } else lastTap = t; });
   zb.addEventListener('touchstart', e => { multi = e.touches.length > 1; lx = e.touches[0].clientX; ly = e.touches[0].clientY; }, { passive: true });
   zb.addEventListener('touchend', e => { if (lx == null || multi || LB.zoom > 1 || window.visualViewport?.scale > 1.05) { lx = null; return; }
