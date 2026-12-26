@@ -584,6 +584,7 @@ function openDeck(it, push = true) {
       if(PaperPDF.mm(it))await mmEvidence(dk);
     },1000);
   }
+  if (cached) retryDiagram(dk);
   if (dk.loading) openSaved(it, dk);
   else if (cached && !RR.disk.index[it.id]) RR.disk.save({ ...cached, it }).catch(() => {});
   else if (cached) RR.disk.get(it.id).then(r => r && useFiles(r, dk)).catch(() => {});
@@ -671,7 +672,7 @@ async function openSaved(it, dk) {   // a paper opened before comes from the pho
   Object.assign(dk, { sum: rec.sum || dk.sum, fig: rec.fig, text: rec.text, s2: rec.s2, related: rec.related || [], relDone: true, loading: false });
   dk.related.forEach(x => { S.extra[x.id] = x; });
   if (!it.abstract && rec.it.abstract) it.abstract = rec.it.abstract;
-  build(); show(); useFiles(rec, dk);
+  build(); show(); useFiles(rec, dk); retryDiagram(dk);
 }
 async function keepOffline(it) {
   await RR.disk.ready;
@@ -702,6 +703,29 @@ async function mmEvidence(dk){
   dk.storyKey=null;
   build();show();
 }
+const hasDiagram = dk => dk.fig?.arch && dk.fig.arch.kind !== 'Original figure';
+async function pdfDiagram(dk, refresh) {
+  const it = dk.it, own = PaperPDF.has(it);
+  if (PaperPDF.mm(it) || !window.PdfFigures || S.deck !== dk || hasDiagram(dk) || !own && (!RR.isOpen(it) || navigator.connection?.saveData || !navigator.onLine)) return;
+  dk.pdfWait = true; refresh();
+  const pics = await PdfFigures.get(it, dk.fig?.figs?.length ? PdfFigures.missing(dk.fig) : null).catch(() => []);
+  dk.pdfWait = false;
+  if (S.deck !== dk) return;
+  if (pics.length) dk.originalPics = pics;
+  dk.fig = PdfFigures.merge(dk.fig, pics, dk.text, it); refresh();
+}
+// A paper opened earlier without any figure gets another try.
+const triedPdf = new Set();
+async function retryDiagram(dk, again = false) {
+  const it = dk.it; await PaperPDF.ready;
+  if (it.type !== 'paper' || methodFig(dk) || !again && triedPdf.has(it.id)) return;
+  triedPdf.add(it.id);
+  await pdfDiagram(dk, () => { build(); /^(cover|arch)$/.test(slideKey(dk.slides[dk.i])) ? show() : paintProgress(); });
+  if (S.deck === dk && methodFig(dk)) keepDeck(dk);
+}
+document.addEventListener('pdf-ready',e=>{
+  if(S.deck&&!S.deck.loading&&PaperPDF.identity(S.deck.it)===e.detail)retryDiagram(S.deck,true);
+});
 document.addEventListener('mm-ready',e=>{
   if(S.deck&&PaperPDF.identity(S.deck.it)===e.detail)mmEvidence(S.deck);
 });
@@ -722,8 +746,8 @@ async function enrich(it, dk) {
     const before = dk.slides.length, cur = slideKey(dk.slides[dk.i]);
     build();
     const now = slideKey(dk.slides[dk.i]);
-    const shown = now === 'arch' && now === cur && methodFig(dk) && $('#deckStage .methodFig img');
-    if (shown && [...document.querySelectorAll('#deckStage .methodFig img')].map(x => x.getAttribute('src')).join() === figSrcs(dk, dk.fig.arch).join()) return paintProgress();
+    const shown = now === 'arch' && now === cur && methodFig(dk) && $('#deckStage .methodFig img');   // already on screen
+    if (shown && [...document.querySelectorAll('#deckStage .methodFig img')].map(x => x.getAttribute('src')).join() === figSrcs(dk, methodFig(dk)).join()) return paintProgress();
     if (now !== cur || /^(cover|loading|arch|related|stats)$/.test(now) || dk.slides[dk.i]?.type==='figfull') show(); else paintProgress();
     if (dk.slides.length >= before + 3 && dk.i > 0) toast(`+${dk.slides.length - before} slides from the full paper`);
   };
@@ -733,7 +757,7 @@ async function enrich(it, dk) {
   s2P.then(s2 => {
     if (S.deck !== dk) return;
     dk.s2 = s2;
-    if (s2?.pdf && !it.pdf) it.pdf = s2.pdf;
+    if (s2?.pdf) { if (!it.pdf) it.pdf = s2.pdf; it.oaCopy = true; }   // Semantic Scholar lists an open-access copy
     if (s2?.tldr && !RR.hasLLM() && !it.slides)
       dk.sum = { ...RR.quickSummary(it, s2.tldr), tldr: s2.tldr };
     refresh();
@@ -787,13 +811,9 @@ async function enrich(it, dk) {
     : Promise.resolve();
   // The diagram may exist only in the PDF. Read it when the web version has no architecture or overview figure and the paper is open.
   const pdfP = Promise.race([figureP,new Promise(resolve=>setTimeout(resolve,1800))]).then(async () => {
-    if (PaperPDF.mm(it) || !window.PdfFigures || S.deck !== dk || (dk.fig?.arch && dk.fig.arch.kind !== 'Original figure') || !RR.isOpen(it) || navigator.connection?.saveData || !navigator.onLine) return;
-    dk.pdfWait = true; refresh();
-    const pics = await PdfFigures.get(it, dk.fig?.figs?.length ? PdfFigures.missing(dk.fig) : null).catch(() => []);
-    dk.pdfWait = false;
-    if (S.deck !== dk) return;
-    if(pics.length)dk.originalPics=pics;
-    dk.fig = PdfFigures.merge(dk.fig, pics, dk.text, it); refresh();
+    if (!RR.isOpen(it)) await Promise.all([s2P, figureP]);   // these may still find an open copy
+    await PaperPDF.ready;
+    return pdfDiagram(dk, refresh);
   });
   await Promise.allSettled([s2P, absP, textP, figureP, pdfP]);
   if (S.deck !== dk) return;
@@ -802,6 +822,10 @@ async function enrich(it, dk) {
   await aiP;
   if (S.deck !== dk) return;
   if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it, fig: window.PdfFigures ? PdfFigures.storable(dk.fig) : dk.fig }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
+  keepDeck(dk);
+}
+function keepDeck(dk) {
+  const it = dk.it;
   try { RR.cache.set((window.PaperAgents ? 'scholar-book5:' : 'deck-v7:') + it.id, {
     sum: dk.sum, fig: window.PdfFigures ? PdfFigures.storable(dk.fig) : dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
@@ -998,18 +1022,24 @@ function slideHTML(s, i, n) {
 // Method slide: only the authors' diagram, as large as the screen allows. A wide diagram is drawn
 // lengthwise (its top at the right edge), so it reads upright when the phone is turned sideways.
 const figSrcs = (dk, g) => (g.srcs?.length ? g.srcs : [g.src]).map(u => dk.crops[u] || u);
-function methodFig(dk) { const g = dk.fig?.arch; return g && (g.src || g.srcs?.length) && !dk.deadFigs?.has(g.src || g.srcs[0]) ? g : null; }
+// Always a figure from the paper: the method diagram, otherwise the closest original figure that loads.
+const figKey = g => g.src || g.srcs?.[0];
+function methodFig(dk) {
+  const ok = g => g && !g.resultPage && figKey(g) && !dk.deadFigs?.has(figKey(g)), figs = (dk.fig?.figs || []).filter(ok);
+  return ok(dk.fig?.arch) ? dk.fig.arch : RR.mainFigure(figs) || figs[0] || null;
+}
 function archSlide(s, num) {
-  const dk = S.deck, it = dk.it, paper = it.type === 'paper', fig = paper && methodFig(dk);
+  const dk = S.deck, it = dk.it, paper = it.type === 'paper';
+  // no stand-in while the real diagram may still arrive
+  const wait = paper && !dk.fig?.arch && (dk.pdfWait || dk.loading && (dk.fig === undefined || !dk.s2 || RR.isOpen(it)));
+  const fig = paper && !wait && methodFig(dk);
   if (fig) return `<div class="slide arch methodOnly">${num}
     <div class="figimgs methodFig">${figSrcs(dk, fig).map(u => `<img src="${esc(u)}" fetchpriority="high" alt="Figure ${fig.n}. ${esc(plain(fig.caption).slice(0, 160))}" referrerpolicy="no-referrer" decoding="async" data-zoom data-n="${fig.n}">`).join('')}</div>
-    <p class="methodCap"><b>Figure ${fig.n}</b><span class="turnHint">Turn your phone sideways</span>${A(fig.pdf || RR.sourceOf(it).url, esc(cite(it) + (fig.page ? ' · PDF p. ' + fig.page : '')), 'cite')}</p></div>`;
-  // the diagram comes first: no text outline while it may still arrive
-  if (paper && (dk.pdfWait || dk.loading && (dk.fig === undefined || !dk.fig?.arch && RR.isOpen(it))))
-    return `<div class="slide arch methodOnly">${num}<div class="methodFig wait"><span class="spin">Getting the original diagram…</span></div></div>`;
+    <p class="methodCap"><b>Figure ${fig.n}</b>${fig.kind ? '' : '<span>closest figure</span>'}<span class="turnHint">Turn your phone sideways</span>${A(fig.pdf || RR.sourceOf(it).url, esc(cite(it) + (fig.page ? ' · PDF p. ' + fig.page : '')), 'cite')}</p></div>`;
+  if (wait) return `<div class="slide arch methodOnly">${num}<div class="methodFig wait"><span class="spin">Getting the original diagram…</span></div></div>`;
   const diagram = paper ? (window.PaperAgents?.outline(dk) || MethodView.paper(s, it)) : flow(s.flow);
   return `<div class="slide arch">${num}<div class="methodKicker">${paper ? 'Method overview' : 'Workflow'}</div><h3>${esc(s.title)}</h3>${diagram}${s.text ? `<p>${rich(s.text)}</p>` : ''}${ul(s.points)}
-    ${paper ? `<div class="methodTools">${A(it.pdf || RR.readUrl(it), it.pdf ? 'Open PDF' : 'View paper', 'methodSource')}</div>` : ''}</div>`;
+    ${paper ? `<p class="hint small">${RR.isOpen(it) ? 'The original figure could not be loaded right now.' : 'This paper is not open access, so its figure cannot be fetched here. After you save its PDF, the original figure appears on this slide.'}</p><div class="methodTools">${A(it.pdf || RR.readUrl(it), it.pdf ? 'Open PDF' : 'View paper', 'methodSource')}</div>` : ''}</div>`;
 }
 const turnGain = (w, h, W, H) => Math.min(W / h, H / w) / Math.min(W / w, H / h);   // how much larger a w×h picture gets when drawn lengthwise in W×H
 function fitMethod(box) {
@@ -1097,7 +1127,7 @@ function show() {
       if(next){build();show();return;}
       sl.querySelector('.figureJump')?.remove();wrap.closest('.figbox')?.remove();return;
     }
-    if(sl.classList.contains('methodOnly')){const g=dk.fig.arch;(dk.deadFigs??=new Set()).add(g.src||g.srcs[0]);return show();}
+    if(sl.classList.contains('methodOnly')){(dk.deadFigs??=new Set()).add(figKey(methodFig(dk)));return show();}
     const arch=dk.slides.find(s=>s.arch);
     if(arch && (sl.classList.contains('arch')||slides[i]?.fig?.n===dk.fig?.arch?.n)){
       const box=wrap.closest('.figbox')||wrap;

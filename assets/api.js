@@ -704,7 +704,7 @@ RR.mainFigure = figs => {
 };
 const pickArch = figs => RR.mainFigure(figs) || figs[0] || null;
 /* Free to read for everyone: arXiv copies, OpenAlex open access, and publishers whose whole library is open (ACM since January 2026). */
-RR.isOpen = p => !!(p.oa || p.arxiv || /^arxiv[-:]/.test(p.id || '') || /^10\.(?:1145|21437|18653|24963|1609|3390|3389|1371|48550)\//.test(p.doi || ''));
+RR.isOpen = p => !!(p.oa || p.oaCopy || p.arxiv || /^arxiv[-:]/.test(p.id || '') || /^10\.(?:1145|21437|18653|24963|1609|3390|3389|1371|48550)\//.test(p.doi || ''));
 function contextFor(text, n) {
   const paras = text.split(/\n{2,}/).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length > 120 && !/^!\[|^[*_\s]*(figure|fig\.|table)\s*\d/i.test(s));
   const ref = new RegExp(`(Fig(ure|\\.)?\\s*~?${n})(?!\\d)`, 'i');

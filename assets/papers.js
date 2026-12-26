@@ -229,6 +229,7 @@ window.PaperPDF=(()=>{
       if(!D.index[p.id])D.save({it:p,sum:RR.quickSummary(p)}).catch(()=>{});
       paint(p,'');
       if(mm(p)&&['import','save'].includes(op))document.dispatchEvent(new CustomEvent('mm-ready',{detail:k}));
+      if(!mm(p)&&op!=='open'&&op!=='check')document.dispatchEvent(new CustomEvent('pdf-ready',{detail:k}));
       return;
     }
     if(catalog[k])await record(p,{});

@@ -141,9 +141,9 @@
 #deckStage .methodOnly .methodFig img:not([hidden]){position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:6px;box-sizing:border-box;object-fit:contain;border-radius:0;animation:none;opacity:0}
 #deckStage .methodOnly .methodFig img.placed:not([hidden]){opacity:1}
 #deckStage .methodOnly .methodFig img.turned:not([hidden]){inset:50% auto auto 50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(90deg)}
-#deckStage .slide.methodOnly>.methodCap{display:flex;align-items:baseline;gap:9px;padding:0 5px;font:500 12.5px/1.4 var(--sans);color:var(--mute);white-space:nowrap}
+#deckStage .slide.methodOnly>.methodCap{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 9px;padding:0 5px;font:500 12.5px/1.4 var(--sans);color:var(--mute);white-space:nowrap}
 .methodCap b{color:var(--ink)}
-.methodCap .cite{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.methodCap .cite{flex:1 1 90px;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis}
 .turnHint{display:none;color:var(--tone)}
 .methodOnly:has(img.turned:not([hidden])) .turnHint{display:inline}
 @media(orientation:landscape) and (max-height:520px){#deck:has(.methodOnly) :is(#chapters,.deck-head){display:none}#deckStage .slide.methodOnly{padding:8px 8px 9px;gap:3px}}
