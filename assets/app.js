@@ -1394,13 +1394,8 @@ function renderSettings() {
   const fld = (k, ph, type = 'text') => `<input class="field" data-field="${k}" type="${type}" placeholder="${esc(ph)}" value="${esc(s[k])}" autocomplete="off" spellcheck="false">`;
   $('#settingsBody').innerHTML = `
     <div class="sheet-head"><h3>Profile settings</h3><button class="icon-btn" data-close aria-label="Close">✕</button></div>
-    <h4>Reader version</h4>
-    <div class="versions" role="group" aria-label="Reader version">
-      <button type="button" class="tryScholar" data-version="2" aria-pressed="${!!window.PaperAgents}">V2 · Scholar<small>Evidence &amp; equations</small></button>
-      <button type="button" id="stable" data-version="1" aria-pressed="${!window.PaperAgents}">V1 · Classic<small>Standard reader</small></button>
-    </div>
     ${S.installEvt ? '<button class="install-btn" id="installBtn">⤓ Install PaperInShot on this device</button>' : `<p class="hint small">${/iphone|ipad/i.test(navigator.userAgent) ? 'To install: Safari → Share → “Add to Home Screen”.' : 'To install: browser menu → “Install app” / “Add to Home screen”.'}</p>`}
-    ${showEdge ? '<button type="button" class="ghost wide" id="edgeSettings">✦ On-device research · Manage models</button>' : ''}
+    ${showEdge ? '<button type="button" class="ghost wide" id="edgeSettings">✦ Smart · Auto · On-device research</button>' : ''}
     ${policy ? `<h4>For You</h4>
       <div class="segs"><button class="seg ${adaptive() ? 'on' : ''}" data-set="personalRank" data-val="on">Adaptive</button>${opt('personalRank','off','Standard')}</div>
       <p class="hint small">${adaptive() ? 'Learns on this device from paper opens, likes and saves. Updates the next time the feed loads.' : 'Adaptive learning paused. Standard ranking uses your existing interests.'} ${policy.updates} feedback events.</p>
@@ -1436,13 +1431,6 @@ function onSettingsClick(e) {
   const s = RR.settings, t = e.target;
   if (t.closest('[data-close]') || t === $('#settingsSheet')) return $('#settingsSheet').classList.add('hidden');
   if(t.id==='edgeSettings')return showEdge();
-  const choice=t.closest('[data-version]');
-  if(choice){
-    const version=choice.dataset.version;
-    try{localStorage.setItem('pis.reader',version);}catch{}
-    if(choice.getAttribute('aria-pressed')!=='true')location.replace((version==='2'?'./':'./classic.html')+location.hash);
-    return;
-  }
   if (t.id === 'installBtn') { S.installEvt.prompt(); S.installEvt.userChoice.finally(() => { S.installEvt = null; renderSettings(); }); return; }
   const dsk = t.closest('[data-disk]'); if (dsk) return onDisk(dsk.dataset.disk);
   const set = t.closest('[data-set]');
@@ -1468,10 +1456,10 @@ function onSettingsClick(e) {
       window.PaperInShotNative.openLatestApk();
       return;
     }
-    // get the newest web version: drop the offline copy + cached paper data, then reload
-    toast('Updating to the latest version…'); RR.cache.clear();
-    Promise.all([navigator.serviceWorker?.getRegistrations?.().then(rs => Promise.all(rs.map(r => r.unregister()))), window.caches?.keys().then(ks => Promise.all(ks.filter(k => /^rr-v[0-9]+$/.test(k)).map(k => caches.delete(k))))])
-      .catch(() => {}).finally(() => location.reload());
+    toast('Checking for updates…');
+    navigator.serviceWorker?.getRegistration?.().then(reg=>reg?.update())
+      .catch(()=>{}).finally(()=>location.reload());
+    if(!navigator.serviceWorker)location.reload();
   }
   if (t.id === 'resetProfile' && confirm('Clear likes, saves and interests?')) { policy?.reset(); localStorage.removeItem(PKEY); S.profile = load(PKEY, { terms: {}, liked: [], saved: {}, opened: [], searches: [] }); renderSettings(); render(); }
 }
@@ -1672,12 +1660,17 @@ function guard() {
 async function init() {
   guard(); applyTheme(); renderChips(); wire(); Jobs.start();
   $('#feed').innerHTML = '<div class="loader"><div class="shimmer big"></div>Fetching today’s top-venue papers…</div>';
-  const [seed, concepts, extras] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
   const bundled = document.querySelector('#offlinePapers');
+  if(bundled && S.tab==='foryou' && !location.hash){
+    S.classics=JSON.parse(bundled.content.textContent);
+    render();
+  }
+  const [seed, concepts, extras] = await Promise.all(['data/feed.json', 'data/concepts.json', 'data/conferences.json'].map(u => RR.json(u, {}, 4500).catch(() => ({ items: [] }))));
   if (bundled && !seed.items?.length) seed.items = JSON.parse(bundled.content.textContent);
   S.classics = seed.items.filter(x => x.type === 'paper'); S.seedIdeas = seed.items.filter(x => x.type === 'idea');
   S.concepts = concepts.items || [];
-  await LN.load(S.concepts).catch(e => console.warn('Concepts failed to load', e)); S.extras = extras.items || [];
+  S.extras = extras.items || [];
+  LN.load(S.concepts).then(()=>{if(S.tab==='concept')render();}).catch(e=>console.warn('Concepts failed to load',e));
   if (RR.hasLLM()) S.ideas = RR.cache.get('ideas:' + new Date().toISOString().slice(0, 10), 24) || [];
   const m = location.hash.match(/^#\/r\/(.+)/);
   const tabHash = location.hash.match(/^#(jobs|deadline|sota|venue|concept)$/); if (tabHash) setTab(tabHash[1]);
@@ -1693,13 +1686,10 @@ async function init() {
   deadlineBanner();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
-    let reloaded = false;   // a new version took over → reload once so the new tabs/features appear immediately
+    let reloaded = !navigator.serviceWorker.controller; // No second load during initial installation.
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
   }
 }
-let preferred;
-try{preferred=localStorage.getItem('pis.reader');}catch{}
-if(preferred==='1'&&window.PaperAgents){
-  location.replace('./classic.html'+location.search+location.hash);
-}else init();
+try{localStorage.removeItem('pis.reader');}catch{}
+init();
 })();

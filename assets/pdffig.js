@@ -163,8 +163,8 @@ window.PdfFigures = (() => {
     return refs;
   }
   async function extract(bytes, want, signal, mm=false) {
-    const pdf = await import(new URL('assets/vendor/pdfjs/pdf.min.mjs', document.baseURI).href);
-    pdf.GlobalWorkerOptions.workerSrc = new URL('assets/vendor/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+    const pdf = await import(new URL('assets/pdf-runtime.mjs', document.baseURI).href);
+    pdf.GlobalWorkerOptions.workerSrc = new URL('assets/pdf-worker.mjs', document.baseURI).href;
     const task = pdf.getDocument({ data: bytes, isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false });
     const found = [];
     try {

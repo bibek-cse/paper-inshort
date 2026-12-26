@@ -1,4 +1,4 @@
-// On-device search. Only the explicit install buttons can fetch model weights.
+// Installed clients prepare Smart after startup. Web visits prepare it on first use.
 window.PaperEdge = (() => {
   const store = 'pis-edge-v1';
   const files = {
@@ -64,14 +64,15 @@ window.PaperEdge = (() => {
       <p class="hint" id="edgeMode"></p>
       <form class="sform"><input type="search" required maxlength="160" aria-label="Private research command" placeholder="Find watermarking papers">
       <button type="submit">Run</button></form>
-      <div class="segs"><button class="seg on" data-tool="find">Find</button><button class="seg" data-tool="compare">Compare</button><button class="seg" data-tool="save">Shortlist</button><button class="seg" data-tool="auto" hidden>Auto</button></div>
+      <p class="hint small">Try “Compare audio deepfake papers” or “Save watermarking papers”.</p>
       <p class="hint small">Searches loaded and saved papers. Commands stay here. Open a paper to access its online sources.</p>
       <p id="edgeStatus" role="status" class="hint"></p><button class="ghost" id="edgeStop" hidden>Cancel</button>
       <div id="edgeResults" class="mini-list"></div>
-      <details><summary>Manage models</summary>
-      <p class="hint small">Optional downloads from Hugging Face and jsDelivr. Use Wi-Fi. Shared runtime adds about 2.4 MB. Your browser may evict stored files.</p>
-      <button class="ghost wide" id="edgeMini">Install MiniLM Q8 · 25 MB</button>
-      <button class="ghost wide" id="edgeGemma">Add FunctionGemma Q4 · 242 MB</button>
+      <details><summary>Smart downloads</summary>
+      <p class="hint small">MiniLM, FunctionGemma and the runtime use about 269 MB. Downloads from Hugging Face and jsDelivr start automatically. Wi-Fi recommended.</p>
+      <p class="hint" id="edgeProgress" role="status"></p>
+      <button class="ghost wide" id="edgeRetry" hidden>Resume setup</button>
+      <button class="ghost wide" id="edgePause" hidden>Pause downloads</button>
       <p class="hint small">FunctionGemma selects an action. It may make mistakes and needs extra free RAM. <a href="https://ai.google.dev/gemma/terms" target="_blank" rel="noopener noreferrer">Gemma terms ↗</a></p>
       <button class="ghost wide" id="edgeRemove">Remove local models</button></details>`;
     document.body.append(dialog);
@@ -80,41 +81,104 @@ window.PaperEdge = (() => {
     const out=el('#edgeResults'), input=el('input');
     // Up to 96 normalized vectors (144 KiB plus keys), discarded on page exit.
     const vectors=new Map();
-    let cache, mini=false, gemma=false, mode='find', job;
-    function select(value) {
-      mode=value;
-      dialog.querySelectorAll('[data-tool]').forEach(b=>{
-        b.classList.toggle('on',b.dataset.tool===mode);
-        b.setAttribute('aria-pressed',String(b.dataset.tool===mode));
-      });
+    let cache, mini=false, gemma=false, job, setup, controller, optedOut=false;
+    const progress=text=>{
+      el('#edgeProgress').textContent=text;
+      const title=gemma?'Smart · Auto · Ready':'Smart · Auto · '+text;
+      for(const id of ['edgeSettings','edgeSearch']){
+        const button=document.getElementById(id);
+        if(button)button.title=title;
+      }
+    };
+    function paused(){
+      try{return optedOut || localStorage.getItem('pis.edge.paused')==='1';}catch{return optedOut;}
     }
-    async function refresh() {
-      try {
-        cache=await caches.open(store);
-        const has = async key=>!!await cache.match(files[key][0]);
-        mini=await has('wasm') && await has('mini');
-        gemma=mini && await has('gemma');
-      } catch { cache=null; mini=gemma=false; }
-      el('#edgeMode').textContent=gemma?'Smart · FunctionGemma + MiniLM':mini?'Semantic · MiniLM':'Lite · keyword search';
-      el('#edgeMini').hidden=mini || !cache;
-      el('#edgeGemma').hidden=!mini || gemma;
-      el('#edgeRemove').hidden=!cache || !(await cache.keys()).length;
-      el('[data-tool=auto]').hidden=!gemma;
-      el('details').open=!mini;
-      if(!cache) status('Model storage unavailable in this browser. Lite search still works.');
-      select(gemma?'auto':'find');
+    function pause(value){
+      optedOut=value;
+      try{if(value)localStorage.setItem('pis.edge.paused','1');else localStorage.removeItem('pis.edge.paused');}catch{}
+      if(value)controller?.abort();
+    }
+    function updateUI(){
+      el('#edgeMode').textContent='Smart · Auto · '+(gemma?'FunctionGemma + MiniLM':mini?'MiniLM ready':'Keyword search available');
+      el('#edgeRetry').hidden=!!controller || gemma;
+      el('#edgePause').hidden=!controller || gemma;
+      el('#edgeRemove').hidden=!mini || !!controller;
+      if(!gemma)el('details').open=true;
+    }
+    async function loadState(){
+      cache=await caches.open(store);
+      const urls=new Set(Object.values(files).map(([url])=>url));
+      const keys=new Set((await cache.keys()).map(r=>r.url));
+      for(const key of keys)if(!urls.has(key))await cache.delete(key);
+      mini=keys.has(files.wasm[0]) && keys.has(files.mini[0]);
+      gemma=mini && keys.has(files.gemma[0]);
+      updateUI();
+      return Object.keys(files).filter(k=>!keys.has(files[k][0]));
+    }
+    async function prepare(){
+      const missing=await loadState();
+      if(!missing.length)return progress('Both models are installed.');
+      if(paused())return progress('Automatic download paused.');
+      if(!navigator.onLine)return progress('Offline. Setup will continue when you reconnect.');
+      if(navigator.connection?.saveData && !forceDownload)return progress('Data Saver is on. Tap Resume setup to download now.');
+      const needed=missing.reduce((sum,k)=>sum+files[k][1],0);
+      const disk=await navigator.storage?.estimate?.().catch(()=>null);
+      if(disk && disk.quota-disk.usage < needed+5000000)return progress('Free at least '+Math.ceil(needed/1000000+5)+' MB and retry.');
+      controller=new AbortController();
+      updateUI();
+      const signal=controller.signal;
+      for(const name of missing){
+        signal.throwIfAborted();
+        await install(cache,name,signal,progress);
+        await loadState();
+      }
+      progress('Both models are installed.');
+      if(gemma)el('details').open=false;
+    }
+    let forceDownload=false;
+    function ensure(){
+      if(setup)return setup;
+      progress('Checking installed models…');
+      setup=Promise.resolve().then(()=>navigator.locks?.request ?
+        navigator.locks.request(store,prepare) : prepare()).catch(e=>{
+        progress(paused()?'Automatic download paused.':e.name==='QuotaExceededError'?
+          'Insufficient storage. Free space and retry.':'Setup interrupted. Check your connection and browser storage, then resume.');
+      }).finally(()=>{controller=null;setup=null;updateUI();});
+      return setup;
+    }
+    el('#edgeRetry').onclick=()=>{pause(false);forceDownload=true;ensure();};
+    el('#edgePause').onclick=()=>pause(true);
+    el('#edgeRemove').onclick=async()=>{
+      pause(true);
+      vectors.clear();
+      await caches.delete(store);
+      await loadState();
+      progress('Models removed. Tap Resume setup to restore them.');
+    };
+    let active=false;
+    function start(){
+      active=true;
+      return ensure();
+    }
+    addEventListener('online',()=>{if(active && !paused())ensure();});
+    addEventListener('appinstalled',start);
+    if(window.PaperInShotNative || navigator.standalone || matchMedia('(display-mode: standalone)').matches ||
+       new URLSearchParams(location.search).get('source')==='pwa'){
+      if(window.requestIdleCallback)requestIdleCallback(start,{timeout:1800});
+      else setTimeout(start,400);
     }
     async function run(fn) {
       if(job)return;
       job=new AbortController();
       const signal=job.signal;
-      const controls=dialog.querySelectorAll('button:not(#edgeStop):not(#edgeClose), input');
+      const controls=dialog.querySelectorAll('form button, form input, #edgeRemove');
       controls.forEach(b=>b.disabled=true);
       el('#edgeStop').hidden=false;
       out.replaceChildren();
       try { await fn(signal); }
       catch(e) {
-        status(signal.aborted?'Cancelled.':e.name==='QuotaExceededError'?'Insufficient storage. Free space or use Lite.':'Could not complete this task. Check storage and connectivity or remove models to use Lite.');
+        out.replaceChildren();
+        status(signal.aborted?'Cancelled.':e.name==='QuotaExceededError'?'Insufficient storage. Free space or use Lite.':'Could not complete this task. Check storage and connectivity and try again.');
       } finally {
         controls.forEach(b=>b.disabled=false);
         el('#edgeStop').hidden=true;
@@ -125,27 +189,9 @@ window.PaperEdge = (() => {
     el('#edgeClose').onclick=()=>dialog.close();
     dialog.onclose=cancel;
     el('#edgeStop').onclick=cancel;
-    dialog.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>select(b.dataset.tool));
-    function download(name) {
-      return run(async signal=>{
-        status('Preparing download…');
-        await import('./vendor/wllama-2.3.7.js');
-        await install(cache,'wasm',signal,status);
-        await install(cache,name,signal,status);
-        await refresh();
-        status(name==='mini'?'Semantic search ready. Open Manage models for Auto mode.':'Auto mode ready. Try “Compare audio deepfake papers”.');
-      });
-    }
-    el('#edgeMini').onclick=()=>download('mini');
-    el('#edgeGemma').onclick=()=>download('gemma');
-    el('#edgeRemove').onclick=()=>run(async()=>{
-      vectors.clear();
-      await caches.delete(store);
-      await refresh();
-      status('Model downloads removed. Your papers are unchanged.');
-    });
-
     async function search(signal) {
+      // Do not wait on the downloads. A cold launch can already have usable weights.
+      if(!cache)await loadState().catch(()=>{});
       const query=input.value.trim();
       if(!query)return status('Enter a topic.');
       const words=query.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(w=>!['papers','compare','save','find','please','on','about','the','show','and','me','my','to','library'].includes(w))||[];
@@ -164,12 +210,23 @@ window.PaperEdge = (() => {
       if(!rows.length)return status('No local matches. Try a broader topic or load more papers.');
       rows.sort((a,b)=>b.hits-a.hits);
       const pool=rows.slice(0, navigator.deviceMemory <= 4 ? 10 : 20);
-      let tool=mode;
-      if(mode==='auto'){
+      // Show matching titles immediately during CPU inference.
+      if(mini){
+        for(const {p} of pool.filter(r=>r.hits).slice(0,3)){
+          const preview=document.createElement('p');
+          preview.className='hint small';
+          preview.textContent=p.title;
+          out.append(preview);
+        }
+      }
+      let tool=null;
+      if(gemma){
         status('FunctionGemma is choosing an action…');
         try {tool=await infer(cache,'gemma',e=>route(e,query));} catch {tool=null;}
         signal.throwIfAborted();
       }
+      const routed=!!tool;
+      if(!tool)tool=/^(?:compare|contrast)\b/i.test(query)?'compare':/^(?:save|shortlist|bookmark)\b/i.test(query)?'save':'find';
       let semantic=false;
       if(mini){
         status('Loading MiniLM…');
@@ -199,8 +256,9 @@ window.PaperEdge = (() => {
         } catch {signal.throwIfAborted();}
       }
       signal.throwIfAborted();
+      out.replaceChildren();
       const result=pool.filter(r=>semantic||r.hits||venue||year).slice(0,tool==='compare'?2:5);
-      status((mode==='auto'?(tool?'FunctionGemma · '+tool:'Routing unavailable · Find')+' · ':'')+
+      status((routed?'FunctionGemma':'Local fallback')+' · '+tool+' · '+
         (semantic?'MiniLM ranked '+pool.length+' candidates':mini?'MiniLM unavailable · keyword matches':'Keyword matches')+
         (result.length?'':' · No matches'));
       for(const {p} of result){
@@ -224,7 +282,7 @@ window.PaperEdge = (() => {
       }
     }
     el('form').onsubmit=e=>{e.preventDefault();input.blur();run(search)};
-    return async ()=>{dialog.showModal();if(!job){status('');out.replaceChildren();await refresh();}};
+    return ()=>{dialog.showModal();if(!job){status('');out.replaceChildren();}start();};
   }
   return {attach,files,store,install,infer,route};
 })();

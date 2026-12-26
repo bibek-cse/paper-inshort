@@ -24,8 +24,11 @@ def check(browser,origin):
         expect(p.locator('#chapters [aria-current=step]')).to_have_text(name)
         assert p.locator('#deckStage .slide').evaluate('s=>s.scrollWidth<=s.clientWidth+1'),name
     expect(p.locator('#deckStage .slide')).to_have_attribute('data-shade','dark')
-    jump('Problem')
+    # The original architecture figure precedes the problem when it is available.
+    jump('Fig. 1')
     expect(p.locator('#deckStage .slide')).to_have_attribute('data-shade','light')
+    jump('Problem')
+    expect(p.locator('#deckStage .slide')).to_have_attribute('data-shade','dark')
     jump('Fig. 1')
     expect(p.locator('.figureTitle')).to_have_text('Example graphical overview')
     expect(p.locator('.panelPicker button')).to_have_count(3)

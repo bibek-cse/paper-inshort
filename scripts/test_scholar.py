@@ -8,6 +8,7 @@ def check(browser,origin):
     page.on('pageerror',lambda e: errors.append(str(e)))
     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) and not r.request.url.endswith('/data/feed.json') else r.abort())
     page.goto(origin+'/v2.html')
+    page.wait_for_url(origin+'/')
     page.click('[data-go=discover]')
     page.click('[data-go=paper]')
     page.locator('.reel [data-act=ask]').first.click()
@@ -65,11 +66,10 @@ def check(browser,origin):
     page.keyboard.press('Escape')
     page.click('#deckClose')
     page.click('#btnSettings')
-    page.click('#stable')
-    page.wait_for_url(origin+'/classic.html')
-    expect(page.locator('#scholar')).to_have_count(0)
+    expect(page.locator('[data-version]')).to_have_count(0)
+    expect(page.locator('#edgeSettings')).to_be_visible()
     assert not errors,errors
-    print('V2 navigation, figures, results, omission checks, model fallback and v1 return passed')
+    print('V2 navigation, figures, results, omission checks, model fallback and latest reader passed')
 
 if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server,sync_playwright() as engine:

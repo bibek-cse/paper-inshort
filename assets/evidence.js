@@ -40,8 +40,8 @@ window.PaperEvidence=(()=>{
     return sections;
   }
   async function readPDF(bytes,onPage,signal){
-    const pdf=await import('./vendor/pdfjs/pdf.min.mjs');
-    pdf.GlobalWorkerOptions.workerSrc=new URL('assets/vendor/pdfjs/pdf.worker.min.mjs',document.baseURI).href;
+    const pdf=await import('./pdf-runtime.mjs');
+    pdf.GlobalWorkerOptions.workerSrc=new URL('assets/pdf-worker.mjs',document.baseURI).href;
     const task=pdf.getDocument({data:bytes,isEvalSupported:false,disableFontFace:true,useSystemFonts:false,stopAtErrors:false});
     const pages=[];
     try{

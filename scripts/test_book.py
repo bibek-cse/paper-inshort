@@ -1,4 +1,4 @@
-"""Exercise the local KaTeX bundle, concept examples and v1/v2 navigation."""
+"""Exercise the local KaTeX bundle, concept examples and legacy links."""
 from test_app import Handler,ThreadingHTTPServer,sync_playwright,threading,os,expect
 
 def check(browser,origin):
@@ -9,7 +9,7 @@ def check(browser,origin):
     page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
     page.goto(origin+'/')
     page.click('[data-go=profile]')
-    expect(page.locator('.tryScholar')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#edgeSettings')).to_contain_text('Smart · Auto')
     page.click('#settingsSheet [data-close]')
     page.wait_for_load_state('load');assert page.evaluate('!!window.BookMath')
     page.evaluate(r"""()=>{
@@ -30,12 +30,14 @@ def check(browser,origin):
     assert page.locator('#scholar section').evaluate('e=>e.scrollWidth<=e.clientWidth')
     page.keyboard.press('Escape')
     page.click('[data-go=profile]')
-    page.click('#stable')
-    page.wait_for_url(origin+'/classic.html')
-    page.click('[data-go=profile]')
-    expect(page.locator('#stable')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('[data-version]')).to_have_count(0)
+    page.evaluate("localStorage.setItem('pis.reader','1')")
+    page.goto(origin+'/classic.html?source=old#jobs')
+    page.wait_for_url(origin+'/?source=old#jobs')
+    expect(page.locator('#scholar')).to_have_count(1)
+    assert not page.evaluate("localStorage.getItem('pis.reader')")
     assert not errors,errors
-    print('Book math, local fonts, Scholar equations and version switching passed')
+    print('Book math, local fonts, Scholar equations and legacy link migration passed')
 
 if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server,sync_playwright() as engine:
