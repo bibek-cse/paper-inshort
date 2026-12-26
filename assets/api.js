@@ -213,7 +213,7 @@ RR.detectCampus = async () => {
 RR.readUrl = p => {   // best "read full text" link for the current network
   const base = RR.safeUrl(p.doi ? 'https://doi.org/' + p.doi : p.url);
   if (!base) return '';
-  if (!RR.campus.on && RR.settings.ezproxy && !p.oa) return RR.safeUrl(RR.settings.ezproxy + encodeURIComponent(base)) || base;
+  if (!RR.campus.on && RR.settings.ezproxy && !RR.isOpen(p)) return RR.safeUrl(RR.settings.ezproxy + encodeURIComponent(base)) || base;
   return base;
 };
 
@@ -661,11 +661,23 @@ function pump() {
 }
 RR.setFocus = id => { RR.focus = id || null; pump(); };
 const queued = (fn, pid) => new Promise((ok, no) => { Q.items.push({ fn, pid, ok, no }); pump(); });
-const ARCH_RE = /(overview|overall|architecture|framework|pipeline|proposed|our method|our approach|network|model structure|workflow|illustration of)/i;
-function pickArch(figs) {
-  if (!figs.length) return null;
-  return figs.map((f, i) => ({ f, s: (ARCH_RE.test(f.caption) ? 10 : 0) + (/proposed|our /i.test(f.caption) ? 4 : 0) - i * 0.5 })).sort((a, b) => b.s - a.s)[0].f;
-}
+/* The figure that explains the method. Its kind says how sure we are, so a card never calls a plain picture an "architecture". */
+const FIG_ARCH = /\b(architectures?|pipelines?|frameworks?|work-?flows?|network structure|block diagram|flow ?chart|state machine|schematic)\b/i;
+const FIG_OVER = /\b(overview|overall|illustration of (?:our|the proposed)|training (?:phase|procedure|process|stage)|steps of|our (?:\w+ )?(?:method|approach|model|system)|proposed (?:\w+ )?(?:method|approach|model|module|system|network)|(?:model|network) (?:design|structure))\b/i;
+const FIG_DATA = /\b(ablation|qualitative|quantitative|roc|curves?|compar(?:ison|isons|ing|ed)|results?|accuracy|visuali[sz]ations?|visuali[sz]ed?|examples?|samples?|distributions?|histograms?|t-?sne|umap|confusion|failure|sensitivity|trade-?offs?|(?:impact|effect|influence) of|performance|speed-?ups?|versus|vs|heat ?maps?|attention maps?|baseline architecture)\b/i;
+RR.mainFigure = figs => {
+  const L = (figs || []).filter(f => f && (f.src || f.srcs?.length || f.box)); if (!L.length) return null;
+  const rate = f => { const c = f.caption || '', head = c.slice(0, 140), a = FIG_ARCH.test(c), o = FIG_OVER.test(c);
+    return { f, a, o, s: (a ? 12 : o ? 8 : 0) + ((a || o) && /\b(?:our|proposed)\b/i.test(head) ? 3 : 0) - (FIG_DATA.test(head) ? (a ? 7 : 9) : 0) - f.n * .35 }; };
+  const best = L.map(rate).filter(x => (x.a || x.o) && x.s > 0).sort((x, y) => y.s - x.s)[0];
+  if (best) { best.f.kind = best.a ? 'Architecture' : 'Overview'; return best.f; }
+  const plain = L.filter(f => f.n <= 4 && !FIG_DATA.test((f.caption || '').slice(0, 140))).sort((x, y) => x.n - y.n)[0];
+  if (plain) plain.kind = 'Original figure';
+  return plain || null;
+};
+const pickArch = figs => RR.mainFigure(figs) || figs[0] || null;
+/* Free to read for everyone: arXiv copies, OpenAlex open access, and publishers whose whole library is open (ACM since January 2026). */
+RR.isOpen = p => !!(p.oa || p.arxiv || /^arxiv[-:]/.test(p.id || '') || /^10\.(?:1145|21437|18653|24963|1609|3390|3389|1371|48550)\//.test(p.doi || ''));
 function contextFor(text, n) {
   const paras = text.split(/\n{2,}/).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length > 120 && !/^!\[|^[*_\s]*(figure|fig\.|table)\s*\d/i.test(s));
   const ref = new RegExp(`(Fig(ure|\\.)?\\s*~?${n})(?!\\d)`, 'i');
@@ -868,7 +880,7 @@ RR.paperText = p => once('txt' + p.id, async () => {
 const textOnly = (t, via, url) => { const ex = extras(t, false); return { evidenceText:t.slice(0,200000), ...RR.paperSections(t), conclusion: ex.conclusion, limitations: ex.limitations, tables: ex.tables, algos: ex.algos, via, url }; };
 
 RR.figures = p => once('figs' + p.id, async () => {
-  const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return null;
+  const id = await RR.ensureArxiv(p).catch(() => ''); if (!id) return springerFigures(p);
   const key = (window.BookMath?'mathfig3:':'fig11:') + id; const c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
   const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {};
   const AX = 'https://arxiv.org/html/' + id, A5 = 'https://ar5iv.labs.arxiv.org/html/' + id;
@@ -892,6 +904,9 @@ RR.figures = p => once('figs' + p.id, async () => {
     return null;
   }
   RR.readState.delete(p.id);
+  const out = packFigures(got, id); RR.cache.set(key, out); return out;
+});
+function packFigures(got, id) {
   got.text = RR.normLinks(got.text); got.figs.forEach(f => { f.caption = RR.smooth(RR.tex(RR.normLinks(f.caption))); }); got.text = RR.smooth(RR.tex(got.text));
   const figs = got.figs.slice(0, 24), arch = pickArch(figs);
   const results = figs.find(f => f !== arch && RES_RE.test(f.caption)) || null;
@@ -901,8 +916,32 @@ RR.figures = p => once('figs' + p.id, async () => {
   const ctxOf = {}; figs.forEach(f => { const re = new RegExp(`(Fig(ure|\\.)?\\s*~?${f.n})(?!\\d)`, 'i'); const h = paras.find(x => re.test(x)); if (h) { const P = protect(h), sn = P.s.match(/[^.]*\bFig(?:ure|\.)?\s*~?\d[^.]*\./i); ctxOf[f.n] = RR.mdCut(P.back((sn ? sn[0] : P.s).trim()), 360); } });
   const out = { id, evidenceText:got.text.slice(0,200000), html: got.html, via: /ar5iv/.test(got.html) ? 'ar5iv full text' : 'arXiv HTML full text', sec: RR.paperSections(got.text), figs, arch, results, teaser, ctxOf, ...ex, context: contextFor(got.text, arch.n),
     method: (got.text.match(/#+\s*\d*\.?\s*(?:Method|Methodology|Proposed[^\n]*|Approach)[^\n]*\n([\s\S]{200,3500})/i)?.[1] || '').replace(/\s+/g, ' ').slice(0, 3500) };
-  RR.cache.set(key, out); return out;
-});
+  return out;
+}
+/* Open-access Springer and Nature articles publish every figure as a picture with its caption. */
+function parseSpringer(md) {
+  const figs = [], re = /!\[[^\]]*?\bfig(?:ure|\.)?\s*(\d+)[^\]]*\]\((https:\/\/media\.springernature\.com\/[^)\s]+)\)/gi; let m;
+  while ((m = re.exec(md)) && figs.length < 24) {
+    const n = +m[1]; if (figs.some(f => f.n === n)) continue;
+    const tidy = l => l.replace(/^[\]\)(]+(?:https?:[^)\s]*\))?/, '').replace(/\*\*/g, '').trim(), good = l => l.length > 12 && !/^(?:!?\[|https?:|full size|image \d|\(https)/i.test(l);
+    const after = md.slice(re.lastIndex, re.lastIndex + 1500).split('\n').map(tidy).filter(Boolean).slice(0, 3).find(good);
+    const before = (md.slice(Math.max(0, m.index - 900), m.index).match(new RegExp('Fig(?:ure|\\.)\\s*' + n + '\\b[\\s*.:]*([^\\n]{12,700})\\s*\\W*$', 'i')) || [])[1];
+    const src = m[2].replace(/\/(?:lw|w|m)\d+(?:h\d+)?\/springer-static/, '/full/springer-static');
+    figs.push({ n, src, srcs: [src], caption: (before || after || 'Figure ' + n).trim() });
+  }
+  return figs;
+}
+RR.parseSpringer = parseSpringer;
+async function springerFigures(p) {
+  if (!p.oa || !/^10\.(?:1007|1038|1186)\//.test(p.doi || '')) return null;
+  const key = 'sprfig1:' + p.doi, c = RR.cache.get(key, 24 * 14); if (c !== undefined) return c;
+  const h = RR.settings.jinaKey ? { headers: { Authorization: 'Bearer ' + RR.settings.jinaKey } } : {}, url = (p.doi.startsWith('10.1038/') ? 'https://www.nature.com/articles/' + p.doi.slice(8) : 'https://link.springer.com/article/' + p.doi);
+  try {
+    const text = await queued(() => RR.text('https://r.jina.ai/' + url, h, 30000), p.id), figs = parseSpringer(text);
+    if (!figs.length) { RR.cache.set(key, null); return null; }
+    const out = { ...packFigures({ figs, text, html: url }, 'doi:' + p.doi), via: 'open-access article' }; RR.cache.set(key, out); return out;
+  } catch (e) { if (!isMiss(e)) RR.readState.set(p.id, 'busy'); else RR.cache.set(key, null); return null; }
+}
 
 /* Professional crop: trims white margins of a figure on a canvas (only possible when the image host allows CORS).
    Returns an object URL, or the original URL if cropping isn't possible. */

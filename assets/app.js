@@ -76,7 +76,7 @@ const tierBadge = p => {
   const l = p.tier === 'Pre' ? 'Preprint' : ['IEEE', 'ACM', 'Q1', 'J', 'Soc'].includes(p.tier) ? p.venueShort : `${p.tier} · ${p.venueShort}`;
   return `<span class="tier t-${p.tier.replace('*', 's')}"${p.venueShort && p.tier !== 'Pre' ? ` data-venue="${esc(p.venueShort)}" role="button" title="About this venue"` : ''}>${esc(l)}</span>`;
 };
-const access = p => p.type !== 'paper' ? '' : (p.oa || p.arxiv) ? '<span class="acc oa">open</span>'
+const access = p => p.type !== 'paper' ? '' : RR.isOpen(p) ? '<span class="acc oa">open</span>'
   : RR.campus.on ? '<span class="acc campus">Check campus access</span>' : '<span class="acc lock">Access may be required</span>';
 
 function applyTheme() {
@@ -252,7 +252,7 @@ function engineeringConceptSlides(p, text, figures) {
   const asText = x => Array.isArray(x) ? x.map(v => typeof v === 'string' ? v : v?.text || '').filter(Boolean) : [];
   if (text?.problem?.length) slides.push({ title: 'Engineering problem and constraints', icon: '🎯', points: asText(text.problem) });
   if (text?.contrib?.length) slides.push({ title: 'Why this approach? Contributions', icon: '💡', points: asText(text.contrib) });
-  if (figures?.arch) slides.push({ title: 'Original architecture · full figure', icon: '🏗️',
+  if (figures?.arch) slides.push({ title: 'Original ' + (figures.arch.kind === 'Architecture' ? 'architecture' : 'diagram') + ' · full figure', icon: '🏗️',
     text: 'Figure ' + figures.arch.n + ': ' + (figures.arch.caption || '') });
   if (figures?.method) slides.push({ title: 'Method design decisions', icon: '⚙️',
     text: typeof figures.method === 'string' ? figures.method : '' });
@@ -441,7 +441,7 @@ async function setHeroFig(reel, it, f) {
   img.alt = `Figure ${f.arch.n}`; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
   img.addEventListener('load', () => {
     h.className = 'hero fig'; h.replaceChildren(img);
-    h.insertAdjacentHTML('beforeend', `<span class="figlabel">FIG. ${f.arch.n} · ARCHITECTURE</span><span class="figvenue">${esc(venueYear(it))}</span><span class="figcite">${esc(cite(it))}</span>`);
+    h.insertAdjacentHTML('beforeend', `<span class="figlabel">FIG. ${f.arch.n} · ${esc((f.arch.kind || 'Architecture').toUpperCase())}</span><span class="figvenue">${esc(venueYear(it))}</span><span class="figcite">${esc(cite(it))}</span>`);
   });
   img.src = src;
 }
@@ -523,7 +523,7 @@ function openDeck(it, push = true) {
   if (it.learn) { it = LN.find(it.id) || it; it.slides = LN.slides(it); }
   const base = it.slides ? { inshort: it.inshort, slides: it.slides, by: it.classic ? 'hand-written' : '' } : RR.quickSummary(it);
   // Reuse a completed deck on repeat visits, including on slow connections.
-  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-book3:' : 'deck-v7:') + it.id, 24 * 14) : null;
+  const cached = it.type === 'paper' ? RR.cache.get((window.PaperAgents ? 'scholar-book4:' : 'deck-v7:') + it.id, 24 * 14) : null;
   const dk = { it, i: 0, sum: cached?.sum || base, fig: cached?.fig ?? undefined,
     text: cached?.text, figSel: null, explain: null, s2: cached?.s2 || null,
     crops: {}, ready: true, related: cached?.related || [] };
@@ -656,6 +656,15 @@ async function keepOffline(it) {
 const slideKey = x => !x ? '' : x.cover ? 'cover' : x.gallery ? 'gallery' : x.src ? 'src' : x.type === 'figfull' ? 'fig' + x.fig?.n
   : x.type === 'table' ? 'tab' + x.table.n : x.type === 'algo' ? 'alg' + x.algo.n : x.arch ? 'arch' : x.type || x.title || '';
 const TAIL = /^(limits|conclusion|related|quiz|guide|src)$/;
+async function pdfFigures(dk) {   // "Get the missing figures from the PDF"
+  dk.pdfWait = true; show();
+  const before = dk.fig.figs.length, pics = await PdfFigures.get(dk.it, PdfFigures.missing(dk.fig)).catch(() => []);
+  dk.pdfWait = false; dk.pdfDone = true;
+  if (S.deck !== dk) return;
+  dk.fig = PdfFigures.merge(dk.fig, pics, dk.text, dk.it);
+  const added = dk.fig.figs.length - before; toast(added ? `+${added} original figure${added === 1 ? '' : 's'} from the PDF` : 'No more figures could be read from this PDF');
+  build(); show();
+}
 async function enrich(it, dk) {
   // New slides are added after the ones already seen, so nothing is missed and the slide being read never jumps.
   const refresh = () => {
@@ -722,15 +731,24 @@ async function enrich(it, dk) {
         refresh();
       }).catch(() => {})
     : Promise.resolve();
-  await Promise.allSettled([s2P, absP, textP, figureP]);
+  // The diagram may exist only in the PDF. Read it when the web version has no architecture or overview figure and the paper is open.
+  const pdfP = Promise.all([textP, figureP]).then(async () => {
+    if (!window.PdfFigures || S.deck !== dk || (dk.fig?.arch && dk.fig.arch.kind !== 'Original figure') || !RR.isOpen(it) || navigator.connection?.saveData || !navigator.onLine) return;
+    dk.pdfWait = true; refresh();
+    const pics = await PdfFigures.get(it, dk.fig ? PdfFigures.missing(dk.fig) : null).catch(() => []);
+    dk.pdfWait = false;
+    if (S.deck !== dk) return;
+    dk.fig = PdfFigures.merge(dk.fig, pics, dk.text, it); refresh();
+  });
+  await Promise.allSettled([s2P, absP, textP, figureP, pdfP]);
   if (S.deck !== dk) return;
   dk.loading = false; dk.busy = !dk.fig && !dk.text && RR.readState.get(it.id) === 'busy';
   refresh();
   await aiP;
   if (S.deck !== dk) return;
   if (!(dk.fig || dk.text)) { RR.disk.save({ ...dk, it }).catch(() => {}); return; }   // keep what there is for offline reading; the next visit tries again
-  try { RR.cache.set((window.PaperAgents ? 'scholar-book3:' : 'deck-v7:') + it.id, {
-    sum: dk.sum, fig: dk.fig, text: dk.text || null, s2: dk.s2,
+  try { RR.cache.set((window.PaperAgents ? 'scholar-book4:' : 'deck-v7:') + it.id, {
+    sum: dk.sum, fig: window.PdfFigures ? PdfFigures.storable(dk.fig) : dk.fig, text: dk.text || null, s2: dk.s2,
     related: dk.related.slice(0, 20)
   }); } catch (e) {}
   RR.disk.save({ ...dk, it }).catch(() => {});
@@ -741,7 +759,7 @@ function build() {
   let body;
   if (isPaper) {
     window.PaperAgents?.index(dk);
-    const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
+    const key = (sum.by || '') + '|' + (dk.fig ? dk.fig.id + dk.fig.figs.length : dk.fig === null ? 'none' : 'wait') + '|' + (dk.text ? 't' : dk.text === null ? 'x' : '') + '|' + (it.abstract || '').length;
     if (dk.storyKey !== key) { dk.story = RR.story(it, sum, dk.fig, allPapers(), dk.text || null); dk.storyKey = key;
       const q = dk.story.slides.findIndex(x => x.type === 'quiz');   // keep the same quiz (and answer order) while slides load
       if (q >= 0) { if (dk.quiz) dk.story.slides[q] = dk.quiz; else dk.quiz = dk.story.slides[q]; } }
@@ -774,7 +792,7 @@ function build() {
     // hand-written/classic decks that don't use RR.story.
     if (dk.fig.arch && !slides.some(s => s.type === 'figfull' && s.fig?.n === dk.fig.arch.n))
       slides.splice(dk.fig.figs.length > 1 ? 2 : 1, 0, {
-        type: 'figfull', fig: dk.fig.arch, kicker: 'Architecture · full view',
+        type: 'figfull', fig: dk.fig.arch, kicker: (dk.fig.arch.kind || 'Architecture') + ' · full view',
         note: dk.fig.ctxOf?.[dk.fig.arch.n] || ''
       });
   }
@@ -897,6 +915,7 @@ function slideHTML(s, i, n) {
     <ol class="path">${s.path.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${A(RR.sourceOf(dk.it).url, 'Open the paper ↗', 'mini-btn')}</div>`;
   if (s.gallery) return `<div class="slide">${num}<h3><span class="ico">🖼️</span>All figures</h3>
     <div class="gallery">${dk.fig.figs.map(g => `<figure><img src="${esc(dk.crops[g.src] || g.src)}" alt="Figure ${g.n}" referrerpolicy="no-referrer" loading="lazy" data-zoom data-n="${g.n}"><figcaption><b>Fig. ${g.n}</b> ${rich(g.caption, 110)}</figcaption></figure>`).join('')}</div>
+    ${window.PdfFigures && RR.isOpen(it) && !dk.pdfDone && PdfFigures.missing(dk.fig).length ? `<button class="explain-btn" data-pdffigs ${dk.pdfWait ? 'disabled' : ''}>${dk.pdfWait ? 'Reading the PDF…' : 'Get the missing figures from the PDF'}</button>` : ''}
     <p class="hint small">Tap any figure to view full screen and swipe through all of them. Source: ${A(RR.sourceOf(it).url, esc(cite(it)), 'cite')}</p></div>`;
   if (s.results && dk.fig?.results) return `<div class="slide">${num}<h3><span class="ico">${esc(s.icon || '📊')}</span>${esc(s.title)}</h3>${figHTML(dk.fig.results, 'Figure')}${s.text ? `<p>${rich(s.text)}</p>` : ''}${ul(s.points)}${flow(s.flow)}</div>`;
   if (s.arch) return archSlide(s, num);
@@ -910,7 +929,7 @@ function archSlide(s, num) {
     if (fig) {
       box = `${figHTML(fig, 'Figure')}
         ${f.figs.length > 1 ? `<div class="thumbs">${f.figs.map(g => `<button data-fig="${g.n}" class="${g.n === fig.n ? 'on' : ''}">Fig ${g.n}</button>`).join('')}</div>` : ''}
-        <button class="explain-btn" data-explain>${dk.explain ? 'Hide explanation' : '🔍 Explain this architecture'}</button>${dk.explain ? explainHTML(fig) : ''}`;
+        <button class="explain-btn" data-explain>${dk.explain ? 'Hide explanation' : fig.kind === 'Architecture' ? '🔍 Explain this architecture' : '🔍 Explain this figure'}</button>${dk.explain ? explainHTML(fig) : ''}`;
     }
   }
   const paper=it.type==='paper';
@@ -918,7 +937,7 @@ function archSlide(s, num) {
   const source=paper?A(it.pdf || RR.readUrl(it),it.pdf?'Open PDF':'View paper','methodSource'):'';
   const tools=paper?'<div class="methodTools"><button data-proof>Check evidence</button>'+source+'</div>':'';
   const summary=fig?'<details class="methodExtra"><summary>View method outline</summary>'+diagram+'</details>':diagram;
-  return '<div class="slide arch">'+num+'<div class="methodKicker">'+(fig?'Original figure':paper?'Method overview':'Workflow')+'</div><h3>'+esc(s.title)+'</h3>'+box+summary+
+  return '<div class="slide arch">'+num+'<div class="methodKicker">'+(fig?'Original figure'+(fig.pdf?' · from the PDF':''):dk.pdfWait?'Getting the original diagram from the PDF…':paper?'Method overview':'Workflow')+'</div><h3>'+esc(s.title)+'</h3>'+box+summary+
     (s.text?'<p>'+rich(s.text)+'</p>':'')+ul(s.points)+tools+'</div>';
 }
 function explainHTML(fig) {
@@ -951,7 +970,7 @@ function srcSlide(num) {
   return `<div class="slide">${num}<h3><span class="ico">📄</span>Original paper</h3>
     ${it.type === 'paper' ? `<div class="cite-box"><span>[1]</span> <span id="bib">${esc(bib)}</span> <button data-copy>Copy</button></div>` : ''}
     <div class="src-btns">
-      ${A(RR.readUrl(it) || src.url, `${RR.campus.on && !it.oa ? '🎓 ' : ''}Read on ${esc(src.label)} ↗`, 'primary')}
+      ${A(RR.readUrl(it) || src.url, `${RR.campus.on && !RR.isOpen(it) ? '🎓 ' : ''}Read on ${esc(src.label)} ↗`, 'primary')}
       ${A(it.pdf, 'Open-access PDF ↓')}${ax ? A('https://arxiv.org/abs/' + ax, 'arXiv version ↗') : ''}${dk.fig?.html ? A(dk.fig.html, 'Full text with figures ↗') : ''}
       ${A(it.code, 'Code ⌥')}
       <button class="ask-wide" data-ask>✦ Ask ChatGPT / Claude / Gemini about this paper</button>
@@ -1018,6 +1037,7 @@ function onStageClick(e) {
   if (e.target.closest('[data-retry]')) { RR.resetDown(); dk.fig = undefined; dk.text = undefined; dk.busy = false; dk.loading = true; build(); show(); enrich(dk.it, dk); return; }
   if (e.target.closest('[data-ask]')) return openAsk(dk.it);
   if (e.target.closest('[data-explain]')) return doExplain();
+  if (e.target.closest('[data-pdffigs]')) return pdfFigures(S.deck);
   const op = e.target.closest('[data-opt]'); if (op) { if (dk.quizPick == null) { dk.quizPick = +op.dataset.opt; show(); } return; }
   if (e.target.closest('[data-copy]')) { navigator.clipboard?.writeText($('#bib').textContent); return toast('Citation copied'); }
   if (e.target.closest('a,button,ul,ol,.flow,figure,.explain,.thumbs,.cite-box,.quiz,.terms,.versus,.ptable,.abs,.rels,.ffwrap,.ff-cap')) return;

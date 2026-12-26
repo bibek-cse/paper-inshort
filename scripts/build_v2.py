@@ -3,17 +3,17 @@ from pathlib import Path
 import json, html
 p = Path('classic.html').read_text()
 for name in ('learn',):
-    p = p.replace(f'assets/{name}.js?v=20261224r',f'assets/{name}.js?v=book4')
+    p = p.replace(f'assets/{name}.js?v=20261224r',f'assets/{name}.js?v=book5')
 
-p = p.replace('</head>', '<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">\n<link rel="stylesheet" href="assets/book.css?v=book4">\n</head>')
+p = p.replace('</head>', '<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">\n<link rel="stylesheet" href="assets/book.css?v=book5">\n</head>')
 p = p.replace('<script src="assets/learn.js', '''<script src="assets/vendor/katex/katex.min.js"></script>
-<script src="assets/formula.js?v=book4"></script>
-<script src="assets/book.js?v=book4"></script>
+<script src="assets/pdffig.js?v=book5"></script>\n<script src="assets/formula.js?v=book5"></script>
+<script src="assets/book.js?v=book5"></script>
 <script src="assets/learn.js''')
 p = p.replace('</head>', '<link rel="stylesheet" href="assets/scholar.css?v=2">\n</head>')
-p = p.replace('<script src="assets/app.js?v=math2">','''<dialog id="scholar" aria-labelledby="scTitle"></dialog>
-<script src="assets/scholar.js?v=book4"></script>
-<script src="assets/app.js?v=math2">''')
+p = p.replace('<script src="assets/app.js?v=math3">','''<dialog id="scholar" aria-labelledby="scTitle"></dialog>
+<script src="assets/scholar.js?v=book5"></script>
+<script src="assets/app.js?v=math3">''')
 assert 'id="scholar"' in p
 # Keep a small first-run collection even on slow connections.
 items = [x for x in json.loads(Path('data/feed.json').read_text())['items'] if x['type']=='paper']

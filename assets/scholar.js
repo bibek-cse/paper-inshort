@@ -73,11 +73,7 @@ window.PaperAgents = (() => {
     }).filter(x=>x.n).sort((a,b)=>b.n-a.n).map(x=>x.r);
   }
   function original(f){
-    if(!f?.figs)return null;
-    return f.figs.filter(g=> (g.src||g.srcs?.length) &&
-      /\b(architectures?|pipeline|framework|workflow|network structure|block diagram|overview of (?:our|the proposed) (?:model|system|method|approach))\b/i.test(g.caption) &&
-      !/ablation|qualitative|roc curve|performance comparison|baseline architecture/i.test(g.caption))
-      .sort((a,b)=>Number(/our|proposed/i.test(b.caption))-Number(/our|proposed/i.test(a.caption)))[0]||null;
+    return f?.figs?RR.mainFigure(f.figs):null;
   }
   function figures(f){
     if(!f?.figs)return f;
@@ -86,11 +82,14 @@ window.PaperAgents = (() => {
       results:f.figs.find(g=>g!==arch&&/results?|ablation|roc curve|performance|qualitative comparison/i.test(g.caption))||null};
   }
   const fetchFigures=RR.figures;
-  RR.figures=async p=>figures(await fetchFigures(p));
+  RR.figures=async p=>{
+    const f=await fetchFigures(p),pics=await PdfFigures.saved(p).catch(()=>[]);
+    return figures(PdfFigures.merge(f,f?pics:[],null,p));
+  };
   function index(dk){
-    if(dk.scFig===dk.fig&&dk.scText===dk.text&&dk.scAbstract===dk.it.abstract&&dk.scLoading===dk.loading&&dk.sc)return;
+    if(dk.scFig===dk.fig&&dk.scText===dk.text&&dk.scAbstract===dk.it.abstract&&dk.scLoading===dk.loading&&dk.scWait===dk.pdfWait&&dk.sc)return;
     dk.fig=figures(dk.fig);
-    dk.scFig=dk.fig;dk.scText=dk.text;dk.scAbstract=dk.it.abstract;dk.scLoading=dk.loading;
+    dk.scFig=dk.fig;dk.scText=dk.text;dk.scAbstract=dk.it.abstract;dk.scLoading=dk.loading;dk.scWait=dk.pdfWait;
     dk.sc=collect(dk);
     if(dialog.open&&active===dk){
       if(tab==='Ask'||dialog.querySelector('details[open]')) status.textContent='New evidence available · reopen this tab to refresh';
@@ -187,14 +186,14 @@ window.PaperAgents = (() => {
       }
     }
     if(g){
-      body.append(make('h3','Original · Figure '+g.n));
+      body.append(make('h3','Original · Figure '+g.n+(g.kind&&g.kind!=='Original figure'?' · '+g.kind.toLowerCase():'')));
       const urls=[...new Set([dk.crops?.[g.src],g.src,...(g.srcs||[])].filter(u=>u&&(/^(blob:|data:image\/)/.test(u)||RR.safeUrl(u))))];
       const img=make('img');img.alt=g.caption||'Original figure';img.referrerPolicy='no-referrer';
       const advance=()=>{if(urls.length) img.src=urls.shift();else img.replaceWith(make('p','Image unavailable. Check the original paper.'));};
       img.onerror=advance;body.append(img,make('p',g.caption));advance();
       if(dk.fig.ctxOf?.[g.n])body.append(make('p',dk.fig.ctxOf[g.n]));
     }else{
-      body.append(make('h3',dk.loading?'Looking for original figures…':'No architecture identified in extracted figures'));
+      body.append(make('h3',dk.pdfWait?'Getting the original diagram from the PDF…':dk.loading?'Looking for original figures…':'Original diagram not available here'));
       const block=make('div');block.innerHTML=outline(dk);body.append(block);
     }
     section('How it works',dk.sc.hits.Method,4);

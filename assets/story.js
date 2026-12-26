@@ -156,7 +156,7 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
       left: { h: kind === 'attack' ? '🛡️ Defenders assume' : '😕 Before', t: ai.before }, right: { h: kind === 'attack' ? '🗡️ This attack shows' : '✨ This paper', t: ai.after } });
 
   // 3) Architecture / pipeline (figure slide; titles depend on the kind)
-  if (f?.arch) out.push({ type: 'figfull', fig: f.arch, kicker: kind === 'dataset' ? 'How the data was built' : kind === 'attack' ? 'The attack pipeline' : 'Architecture · full view', note: f.ctxOf?.[f.arch.n] || '' });
+  if (f?.arch) out.push({ type: 'figfull', fig: f.arch, kicker: kind === 'dataset' ? 'How the data was built' : kind === 'attack' ? 'The attack pipeline' : (f.arch.kind || 'Architecture') + ' · full view', note: f.ctxOf?.[f.arch.n] || '' });
   if (p.type === 'paper') out.push({ arch: true, icon: kind === 'dataset' ? '🧱' : kind === 'survey' ? '🗺️' : kind === 'attack' ? '🎯' : '🏗️',
     title: { method: `How ${name} works`, dataset: 'How the data was built', survey: 'The big picture', attack: 'How the attack works', study: 'The experimental setup' }[kind],
     methodLines: archSteps, methodAI: pipeline.length>0, flow: archSteps, points: [] });
@@ -212,7 +212,7 @@ RR.story = (p, sum, fig, peers = [], txt = null) => {
   // At least 10 slides (with cover + source) even when only the paper's record is public — real data only, nothing invented
   if (p.type === 'paper' && out.length < 9) {
     const facts = [p.venue && `Published in ${p.venue}${p.year ? ' (' + p.year + ')' : ''}`, p.authors && `By ${p.authors}`, p.insts?.length && `From ${p.insts.slice(0, 4).join(', ')}`,
-      p.cites ? `${p.cites} citations so far` : '', p.oa ? 'Open access: free to read' : ''].filter(Boolean);
+      p.cites ? `${p.cites} citations so far` : '', RR.isOpen(p) ? 'Open access: free to read' : ''].filter(Boolean);
     const more = [
       facts.length > 1 && { type: 'glance', icon: '🗂️', title: 'At a glance', points: facts },
       { type: 'lookfor', icon: '🔍', title: 'What to look for', points: { method: ['Which part is new, and which is borrowed?', 'Is there an ablation for each new part?', 'Are the baselines recent and trained the same way?'],

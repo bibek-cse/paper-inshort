@@ -12,7 +12,7 @@ window.PaperPDF=(()=>{
     return Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
   }
   const enabled=()=>localStorage.getItem('pis.campus.pdf')!=='off';
-  const gated=p=>p.type==='paper'&&!p.oa&&!p.arxiv&&!/^arxiv[-:]/.test(p.id);
+  const gated=p=>p.type==='paper'&&!p.oa&&!p.arxiv&&!/^arxiv[-:]/.test(p.id);   // saved automatically on campus
   const MB=n=>(n/1048576).toFixed(1)+' MB';
   const publisher=/^(?:dl\.acm\.org|ieeexplore\.ieee\.org|link\.springer\.com|www\.nature\.com|onlinelibrary\.wiley\.com|www\.sciencedirect\.com|www\.mdpi\.com)$/;
   function sources(p){
@@ -67,6 +67,20 @@ window.PaperPDF=(()=>{
       if(!await valid(blob))throw Error('PDF unavailable');
       return blob;
     }finally{clearTimeout(timeout);controller.abort();}
+  }
+  /* A free copy to read figures from: the one already saved here, else an open-access download that is not kept. */
+  async function openCopy(p,max=limit){
+    await ready;
+    const list=sources(p),url=list.find(u=>u.includes('arxiv.org'))||list[0]||'';
+    try{
+      if(!native){const have=await lookup(await hash(identity(p)));if(have.file&&have.file.size<=max)return {blob:have.file,url};}
+    }catch{}
+    if(!RR.isOpen(p)||!navigator.onLine)return null;
+    for(const u of [...new Set([url,...list])].filter(u=>u&&!publisher.test(new URL(u).hostname))){
+      const blob=await fetchFile(u).catch(()=>null);
+      if(blob&&blob.size<=max)return {blob,url:u};
+    }
+    return null;
   }
   async function folder(create=false){
     if(D.state!=='on'||!D.dir)return null;
@@ -233,5 +247,5 @@ window.PaperPDF=(()=>{
       '<p class="hint small">'+(native?'Removable SD card first, otherwise device storage. App files are removed on uninstall.':'Connect a folder below or use browser storage (512 MB PDF limit).')+' Up to 60 MB per file. Save only permitted personal copies. If login is required, download from the publisher and use Import PDF.</p>';
   }
   document.addEventListener('change',e=>{if(e.target.id==='campusPDF')localStorage.setItem('pis.campus.pdf',e.target.checked?'on':'off');});
-  return {canSave:p=>sources(p).length>0,receive,queue,visit,mount,settings,ready,has:p=>!!catalog[identity(p)],list:()=>Object.values(catalog).map(r=>r.it)};
+  return {openCopy,canSave:p=>sources(p).length>0,receive,queue,visit,mount,settings,ready,has:p=>!!catalog[identity(p)],list:()=>Object.values(catalog).map(r=>r.it)};
 })();
