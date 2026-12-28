@@ -32,4 +32,4 @@ Scholar → Brief has an **Explain simply** card. Qwen3-0.6B writes a short expl
 
 Source: [Qwen3-0.6B](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF) Q4_0, 382,156,480 bytes, Apache 2.0, pinned in assets/explain.js.
 
-Run `node tests/explain.cjs` and `python scripts/test_explain.py`. `python scripts/try_explain.py` downloads the real model and prints explanations of papers from the feed; the workflow "Explain simply with the real model" runs it on every change.
+Run `node tests/explain.cjs` and `python scripts/test_explain.py`. `python scripts/try_explain.py` downloads the real model and prints explanations of five papers; the workflow "Explain simply with the real model" runs it on every change.
