@@ -1375,6 +1375,7 @@ const showEdge=window.PaperEdge?.attach({
     bump(p,2);
   }
 });
+if (window.PaperExplain) PaperExplain.interests = () => topInterests(12);
 let searchTimer = null, searchSeq = 0;
 function resultRow(x) { S.extra[x.id] = x;
   return `<button class="mini res" data-id="${esc(x.id)}"><span class="res-top">${tierBadge(x)}${access(x)}${x.cites ? `<span class="cites">↗ ${x.cites}</span>` : ''}</span><b>${esc(x.title)}</b><span>${esc(cite(x))}</span><i class="res-go">Open slides ›</i></button>`; }

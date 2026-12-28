@@ -92,7 +92,7 @@ window.PaperAgents = (() => {
     dk.scFig=dk.fig;dk.scText=dk.text;dk.scAbstract=dk.it.abstract;dk.scLoading=dk.loading;dk.scWait=dk.pdfWait;
     dk.sc=collect(dk);
     if(dialog.open&&active===dk){
-      if(tab==='Ask'||dialog.querySelector('details[open]')) status.textContent='New evidence available · reopen this tab to refresh';
+      if(tab==='Ask'||window.PaperExplain?.busy||dialog.querySelector('details[open]')) status.textContent='New evidence available · reopen this tab to refresh';
       else render(tab);
     }
   }
@@ -121,7 +121,7 @@ window.PaperAgents = (() => {
       '<p class="hint">No method details identified in the available text.</p>';
   }
   let active,tab,body,status,run=0,session;
-  function stop(){run++;session?.destroy?.();session=null;}
+  function stop(){run++;window.PaperExplain?.stop();session?.destroy?.();session=null;}
   function close(){stop();if(active?.localUrl)URL.revokeObjectURL(active.localUrl);active=null;if(dialog.open)dialog.close();}
   dialog.addEventListener('cancel',close);
   function attach(dk){
@@ -148,6 +148,7 @@ window.PaperAgents = (() => {
     rows.slice(0,count).forEach(r=>quote(r));
   }
   function brief(dk){
+    if(!dk.pages)window.PaperExplain?.card(body,dk.it);
     const focus=['Contribution','Method','Protocol','Results','Limitations','Ablation'];
     const candidates=[...new Set(focus.flatMap(k=>dk.sc.hits[k].slice(0,3)))];
     if(candidates.length) controls(body,candidates,'Select the contribution, method, experimental conditions, results and limitations.',true);

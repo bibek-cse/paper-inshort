@@ -23,3 +23,5 @@ jobs:
           python -m playwright install --with-deps chromium
           python scripts/test_jobs.py
           python scripts/test_app.py
+          node tests/explain.cjs
+          python scripts/test_explain.py

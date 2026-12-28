@@ -20,3 +20,16 @@ Pinned downloads and byte sizes live in assets/edge.js. The app retrieves them d
 - Shared runtime from jsDelivr, 2,158,740 bytes plus the bundled JS module
 
 Run `node tests/edge.cjs`, `node tests/for-you.cjs` and `python scripts/test_smart.py`. The browser test uses short fixtures for setup and failed inference. For real inference, open On-device research and wait for both downloads. Try “Compare watermarking papers”, then “Save watermarking papers”. Confirm a single save, reopen the app and verify that the library and downloaded files are still available.
+
+## Explain simply
+
+Scholar → Brief has an **Explain simply** card. Qwen3-0.6B writes a short explanation from the title and abstract, on the device. The reader picks New, Student or Expert; the choice is remembered, and topics the reader follows are mentioned to the model only when the paper itself contains them. The last 40 explanations are kept for offline reading.
+
+- Setup starts only after a tap: 382 MB for the model and 10 MB for wllama 4.1.0. An interrupted download continues. Remove the model deletes both.
+- A sentence with a number, acronym or technical name that the abstract does not contain is not shown. This does not catch every mistake, and the card says so.
+- wllama 4.1.0 uses the GPU when the browser offers it, and one processor thread otherwise. The older 2.3.7 runtime above needed about three times as long for the same model.
+- The idea to use this model came from llm.asm. That engine itself is x86-64 Linux only, so it cannot run in a browser or on a phone.
+
+Source: [Qwen3-0.6B](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF) Q4_0, 382,156,480 bytes, Apache 2.0, pinned in assets/explain.js.
+
+Run `node tests/explain.cjs` and `python scripts/test_explain.py`. `python scripts/try_explain.py` downloads the real model and prints explanations of papers from the feed; the workflow "Explain simply with the real model" runs it on every change.
