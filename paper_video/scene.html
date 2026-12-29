@@ -67,6 +67,16 @@ async function scene({line:l,label,mode}){
    if(l.i===0){a.append(photo(false));if(teaser)sub.textContent='Make your guess    '+(mode==='normal'?'3':mode)}
    else {a.style.display='flex';a.style.gap='12px';a.append(photo(false),photo(true));sub.textContent='White marks show the predicted edits.'}
    $('footer span').textContent=o.source+'   /   Fig. 9'
+ }else if(!first&&l.table){
+   title.textContent=l.table.label
+   const b=card('')
+   for(const [name,value] of l.table.rows){
+     const row=document.createElement('div');row.className='bar'
+     for(const txt of [name,value]){let cell=document.createElement('span');cell.textContent=txt;row.append(cell)}
+     b.append(row)
+   }
+   $('footer span').textContent=o.source+'   /   Table '+l.table.source
+   sub.textContent=v?'Selected results':l.text
  }else if(!first&&o.example&&['abs','result','plot','chart'].includes(k)){
    let im=new Image();im.src=o.example[0];a.append(im)
    $('footer span').textContent=o.source+'   /   Fig. '+o.example[1]

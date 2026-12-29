@@ -1,9 +1,8 @@
-name: Post shorts to YouTube
+name: Legacy single Short (manual)
 # Films the next shorts of the app with their recording, writes titles and descriptions, and schedules them on the channel
 # at hours when several regions of the world are awake. Nothing happens until Connect YouTube was run once (docs/YOUTUBE.md).
 on:
-  schedule:
-    - cron: '23 1,10,19 * * *'
+  # Scheduled publishing moved to paper-series.yml. Manual trials remain available.
   workflow_dispatch:
     inputs:
       only: {description: 'One short to post now (its ID, like p-2505-04616 or a-gan). Empty = the next ones', default: ''}

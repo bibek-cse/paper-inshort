@@ -1,7 +1,7 @@
 """Persistent per-format queue. One new public upload per scheduled slot."""
 import json,os,re,subprocess,sys,time
 from pathlib import Path
-from render import FIRST,KINDS,ROOT,original,render
+from render import FIRST,KINDS,ROOT,original,render,discover
 
 CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
 SOURCE=Path('reels-out')
@@ -80,6 +80,7 @@ def recover(api,playlist,state):
         if key in pending:
             row=pending.pop(key)
             row[row.pop('pending')]=sn['resourceId']['videoId']
+            state.setdefault('recent',[]).append(int(time.time()))
             save(state)
     if pending:print('::warning::Uncertain uploads held for reconciliation. Inspect paper-videos.json before clearing pending.')
 
@@ -121,6 +122,7 @@ def main():
     state,legacy={},{}
     now=int(time.time())
     if not preview:
+        if os.getenv('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Publish from main only')
         legacy=json.loads((STATE/'youtube.json').read_text())
         if LOG.exists():state=json.loads(LOG.read_text())
         if state.get('cooldown',0)>now:
@@ -142,6 +144,7 @@ def main():
             if r['id']!=sid:raise ValueError('Mismatched paper')
             sound=SOURCE/'a'/(sid+'-en.mp3')
             if not sound.exists():raise ValueError('Missing recording')
+            discover(r)
             fig=original(r)
             example=original(r,'result')
             for variant in KINDS if preview else [kind]:

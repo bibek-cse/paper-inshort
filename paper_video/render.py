@@ -1,7 +1,7 @@
 """Three edits from a single timed PaperInShort English recording."""
 import base64, json, os, re, subprocess, tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
 import httpx
 from playwright.sync_api import sync_playwright
 
@@ -30,15 +30,16 @@ def plan(r,kind):
         if len(words)!=n:
             words=[a+(b-a)*j/n for j in range(n)]
         rows[i]=dict(i=i,k=k,text=text,start=max(0,a-.18),stop=b+.18,words=words)
-    target=TARGET[kind]-2
+    target=TARGET[kind]-2.12
     chosen=[]
     def duration(ids):
         return sum(rows[i]['stop']-rows[i]['start'] for i in ids)
     if r['id']==FIRST and all(i in rows for i in EDITS[kind]):
         chosen=EDITS[kind]
     else:
-        groups=['hook','abs','idea new','arch why math','result chart plot','limit hidden','end','gap problem']
+        groups=['hook','abs','idea','arch why math','result chart plot','limit hidden','end','gap problem','new']
         if kind=='teaser': groups=['hook','abs','idea','gap problem','limit hidden','like']
+        if kind=='full': groups.insert(3,'new')
         def insert(i):
             if i not in chosen and duration(chosen+[i])<=target+2: chosen.append(i)
         for group in groups:
@@ -60,6 +61,63 @@ def plan(r,kind):
         x['until']=x['at']+x['stop']-x['start']
         timeline.append(x)
     return timeline
+
+def discover(r):
+    """Look for a captioned architecture when the feed has no figure metadata."""
+    if any(f.get('k')=='method' for f in r.get('figs') or []):return
+    arxiv=r.get('arxiv','')
+    if r.get('lic') not in ('CC BY 4.0','CC0','CC0 1.0') or not re.fullmatch(r'\d{4}\.\d{4,5}(v\d+)?',arxiv or ''):return
+    from bs4 import BeautifulSoup
+    url='https://arxiv.org/html/'+arxiv
+    try:
+        resp=httpx.get(url,timeout=12)
+        resp.raise_for_status()
+        dom=BeautifulSoup(resp.content,'html.parser')
+        for f in dom.select('figure'):
+            img,cap=f.find('img'),f.find('figcaption')
+            if not img or not cap:continue
+            text=cap.get_text(' ',strip=True)
+            match=re.match(r'Fig(?:ure)?\.?\s*(\d+)',text,re.I)
+            if not match or not re.search(r'architecture|proposed framework|overview of (our|the proposed)|model overview',text,re.I):continue
+            r['figs']=(r.get('figs') or [])+[dict(k='method',n=match[1],s=[urljoin(url,img.get('src',''))])]
+            break
+    except httpx.HTTPError:pass
+
+def result_table(r,line):
+    # Keep original column labels. Do not infer merged columns or combine studies.
+    for tab in r.get('tabs') or []:
+        raw=tab.get('raw') or []
+        if len(raw)<3:continue
+        header=raw[0]
+        if any(x.get('c',1)>1 for x in header):
+            # Expand a single grouped header row only when the subheaders fully match.
+            if sum(x.get('c',1) for x in header if x.get('c',1)>1)!=len(raw[1]):continue
+            if any(x.get('c',1)==1 and x.get('r',1)!=2 for x in header):continue
+            if any(cell.get('c',1)!=1 for cell in raw[1]):continue
+            children=iter(raw[1])
+            expanded=[]
+            for cell in header:
+                if cell.get('c',1)==1:expanded.append(cell)
+                else:
+                    for _ in range(cell['c']):expanded.append({'t':str(cell['t'])+' '+str(next(children)['t'])})
+            raw=[expanded]+raw[2:]
+        labels=[str(x.get('t','')) for x in raw[0]]
+        if not 2<=len(labels)<=8 or not labels[0]:continue
+        for j,col in enumerate(raw[0][1:],1):
+            if col.get('c',1)!=1 or not labels[j] or len(labels[j])>50:continue
+            if any(x.get('c',1)!=1 for x in raw[0][:j]):continue
+            pairs=[]
+            for row in raw[1:]:
+                if len(row)<len(labels) or any(x.get('c',1)!=1 for x in row[:j+1]):continue
+                value=str(row[j].get('t','')).strip()
+                name=str(row[0].get('t','')).strip()
+                if name and len(name)<=34 and re.fullmatch(r'\d*\.?(?:\d+)%?',value):
+                    pairs.append([name,value])
+            if len(pairs)<2:continue
+            match=next((p for p in pairs if re.search(r'(?<![\d.])'+re.escape(p[1].rstrip('%'))+r'(?!\d)',line)),None)
+            if match and '.' in match[1] and len(match[1])>=3 and re.search(r'[%A-Za-z]',labels[j]):
+                return dict(label=labels[j],rows=[match]+[p for p in pairs if p!=match][:2],source=str(tab.get('lab',tab.get('n',''))))
+    return None
 
 def original(r,role="method"):
     # Never forward account credentials or arbitrary feed URLs to the browser.
@@ -91,6 +149,8 @@ def render(r,sound,kind,out,fig=None,example=None):
     out=Path(out).resolve()
     out.parent.mkdir(exist_ok=True,parents=True)
     rows=plan(r,kind)
+    for row in rows:
+        if row['k']=='result':row['table']=result_table(r,row['text'])
     vertical=kind!='full'
     w,h=(1080,1920) if vertical else (1920,1080)
     total=rows[-1]['until']+2.12
