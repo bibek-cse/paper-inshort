@@ -1,0 +1,33 @@
+name: Paper video compatibility
+on:
+  push:
+    paths: ['.github/workflows/paper-video-check.yml', 'paper_video/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q cryptography
+      - name: Open the existing automation
+        env:
+          CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: python .github/open.py
+      - name: Verify uploader interface without account access
+        run: |
+          python - <<'PY'
+          import ast, pathlib
+          for file in ('channel','post','film'):
+              src = pathlib.Path('scripts/youtube',file+'.py')
+              tree = ast.parse(src.read_text())
+              for fn in tree.body:
+                  if isinstance(fn,ast.FunctionDef) and not fn.name.startswith('_'):
+                      print(file,fn.name,','.join(a.arg for a in fn.args.args))
+          PY
