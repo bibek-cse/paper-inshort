@@ -2,7 +2,13 @@
 
 The scheduled job uses the English recordings and timestamps on the reels branch. It chooses one missing format per slot and starts with ForgeryGPT. A new paper normally gets a landscape explainer, a vertical educational Short, then a vertical teaser. The Shorts wait for the full video to finish processing and become public. Existing recorded Shorts count as the educational upload. Entries previously held or removed are skipped to avoid reposting them.
 
-The renderer selects complete sentences close to 110, 52 and 32 seconds. Timing varies with the narration. It uses licensed original figures when available, with text or reported data as a fallback. The app's lower caption style highlights the active word. Only English paper recordings are eligible. The previous standalone workflow remains available for manual use.
+Full videos use the app research record, the original PDF, and a separate Emma narration. Their length follows the technical script. The two Shorts retain the original timed app narration and target 52 and 32 seconds. Only the Shorts trim the original recording. The standalone single Short job remains manual.
+
+## Technical walkthrough
+
+The full cut verifies the arXiv title, figure reuse status and a captioned architecture region before rendering. Its script covers the problem and gap, method, original figure, training objective, experimental evidence, ablations, limits and conclusion. For ForgeryGPT the reviewed script is tied to version 4 and the corresponding tables. Other papers use a local Qwen writer on the runner. It receives the app lines, supporting data, and ranked PDF passages. The workflow checks supporting fragments and numeric literals against cited pages. This is not semantic peer review. Inspect the preview for technical correctness.
+
+Missing source material, unsupported licenses or figures, and rejected evidence are deferred for seven days in the queue's review field. A deferred paper does not publish a substitute diagram. Missing narration or rendering errors fail the run and defer the affected paper for a day. Strict requirements can reduce the number of eligible papers. Preview artifacts include the narrated script, chapter times and evidence. The technical verification workflow renders ForgeryGPT without YouTube access.
 
 ## Controls
 

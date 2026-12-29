@@ -38,12 +38,12 @@ jobs:
           from render import render
           r=json.loads(Path('reels-out/r/p-2410-10238.json').read_text())
           duration=render(r,None,'full','films/ForgeryGPT-Technical.mp4')
-          assert duration>180 and r['technical']['figure']==2
+          assert duration>300 and r['technical']['figure']==2
           print('Verified',r['technical']['voice'],r['technical']['page'])
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: ForgeryGPT-technical
+          name: ForgeryGPT-technical-reviewed
           path: films/
           retention-days: 7
           if-no-files-found: error

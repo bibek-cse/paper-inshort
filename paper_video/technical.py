@@ -120,11 +120,17 @@ def prepare(r,out):
                     area={5:(36,40,575,305),7:(36,40,575,327),11:(45,269,304,432)}[pg]
                     visuals[name]=image(doc[pg-1],area)
                     scene['visual']=name
+                if scene['note'].startswith('Five participants'):
+                    visuals['detail-human']=image(doc[9],(45,40,304,189))
+                    scene['visual']='detail-human'
                 if scene['note'].startswith('Table') or scene['note'].startswith('Equation 8'):
-                    boxes={'Table I ': (43,40,569,289),'Table II ': (43,40,569,211),'Table III ': (43,212,569,331),
-                           'Table IV ': (43,332,569,433),'Table VI ': (43,213,304,380)}
+                    boxes={'Table I ': (43,40,569,228),'Table II ': (43,40,569,211),'Table III ': (43,212,569,331),
+                           'Table IV ': (43,332,569,433),'Table VI ': (306,212,569,375),'Equation 8': (308,310,569,430)}
                     for prefix,area in boxes.items():
                         if scene['note'].startswith(prefix):
+                            source=doc[pg-1].get_textbox(area)
+                            if norm(prefix) not in norm(source) and prefix!='Equation 8':
+                                raise Hold('Expected table missing from crop')
                             scene['visual']=prefix
                             visuals[prefix]=image(doc[pg-1],area)
         for scene in scenes:

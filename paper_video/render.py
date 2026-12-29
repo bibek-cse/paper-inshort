@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KINDS = ('full','education','teaser')
 TARGET = dict(full=110, education=52, teaser=32)
 FIRST = 'p-2410-10238'
-LABEL = dict(hook='The question',abs='Overview',problem='Problem',gap='Research gap',
+LABEL = dict(training='Training',ablation='Ablation study',evaluation='Evaluation',robust='Robustness',hook='The question',abs='Overview',problem='Problem',gap='Research gap',
              idea='Core idea',like='Example',arch='Architecture',math='Method',why='Design',
              new='Novelty',table='Evaluation',chart='Results',result='Results',plot='Results',
              limit='Limitations',hidden='Limitations',end='Conclusion')
