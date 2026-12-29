@@ -1,0 +1,162 @@
+"""Persistent per-format queue. One new public upload per scheduled slot."""
+import json,os,re,subprocess,sys,time
+from pathlib import Path
+from render import FIRST,KINDS,ROOT,original,render
+
+CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
+SOURCE=Path('reels-out')
+STATE=Path('yt-state')
+LOG=STATE/'paper-videos.json'
+OUT=Path('films')
+BASE='https://www.youtube.com/watch?v='
+
+def save(state):
+    LOG.write_text(json.dumps(state,indent=2,sort_keys=True)+'\n')
+    def git(*args):subprocess.run(['git','-C',str(STATE),*args],check=True)
+    git('add',LOG.name)
+    git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Checkpoint paper video queue','--',LOG.name)
+    git('push','origin','HEAD:youtube')
+
+def queue(items,state,legacy,now,only=''):
+    seen=set()
+    prior=set(legacy.get('posts',{}))|set(legacy.get('held',{}).values())
+    def order(item):
+        sid=item['id']
+        return (not bool(state.get(sid,{}).get('full')),sid!=FIRST,-int(item.get('added') or 0),sid)
+    for x in sorted(items,key=order):
+        sid=x['id']
+        if not re.fullmatch(r'[a-zA-Z0-9_-]+',sid) or x.get('kind')!='paper' or sid in seen:continue
+        seen.add(sid)
+        if only and sid!=only:continue
+        row=state.get(sid,{})
+        if row.get('after',0)>now or row.get('pending'):continue
+        if sid in prior and not legacy.get('posts',{}).get(sid,{}).get('vid'):continue
+        for kind in KINDS:
+            if kind=='education' and sid in prior:continue
+            if not row.get(kind):
+                yield sid,kind
+                break
+
+def metadata(r,kind,full,fig,example=None):
+    name=r['name'].strip()
+    title={'full':name+' Explained | How It Works, Results and Limitations',
+           'education':name+' in Brief | The Research Explained #Shorts',
+           'teaser':r.get('hook','').strip()+' | '+name+' #Shorts'}[kind]
+    if r['id']==FIRST:
+        title={'full':'Can AI Spot a Fake Photo? ForgeryGPT Explained in 2 Minutes',
+               'education':'How ForgeryGPT Finds Edited Pixels in a Photo #Shorts',
+               'teaser':'Can AI Explain a Fake Photo? The ForgeryGPT Challenge #Shorts'}[kind]
+    prefix=('Explore the method and evidence behind '+name+'.' if kind=='full' else
+            'Watch the full '+name+' breakdown on @PaperInShort\n'+BASE+full)
+    text=[prefix,r['t'],r.get('au'),r.get('url') or r.get('page')]
+    if example:text.append(f"Figure {example[1]} from the paper, resized or cropped. {r.get('lic')}")
+    if fig:text.append(f"Figure {fig[1]} from the paper, resized. {r.get('lic')}")
+    if r['id']==FIRST and kind!='teaser':text.append('Charts adapted from Zhang et al., Tables I and II.')
+    if fig or example or r['id']==FIRST:text.append('https://creativecommons.org/licenses/by/4.0/' if r.get('lic')=='CC BY 4.0' else 'https://creativecommons.org/publicdomain/zero/1.0/')
+    text+=['Explore the app https://bibek-cse.github.io/paper-inshort/',
+           'Subscribe https://www.youtube.com/@PaperInShort?sub_confirmation=1',
+           'Edited PaperInShort narration. Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
+           '#PaperInShort #AIResearch'+(' #Shorts' if kind!='full' else ''),
+           'PaperInShort/'+r['id']+'/'+kind]
+    clean=lambda s:re.sub(r'[<>\x00-\x09]','',s)
+    return dict(title=clean(title)[:99],description=clean('\n\n'.join(filter(None,text)))[:4500],categoryId='27',defaultLanguage='en',tags=[clean(name)[:60],'PaperInShort','AI research','paper explained'])
+
+def account():
+    sys.path.insert(0,str(ROOT/'scripts/youtube'))
+    import channel
+    api=channel.login(Path('yt-login'))
+    channel.verify(api)
+    channels=api.channels().list(part='id,contentDetails',mine=True).execute()['items']
+    if len(channels)!=1 or channels[0]['id']!=CHANNEL:raise RuntimeError('Wrong channel')
+    return api,channels[0]['contentDetails']['relatedPlaylists']['uploads']
+
+def recover(api,playlist,state):
+    pending={f'PaperInShort/{sid}/{row["pending"]}':row for sid,row in state.items() if isinstance(row,dict) and row.get('pending')}
+    if not pending:return
+    data=api.playlistItems().list(part='snippet',playlistId=playlist,maxResults=50).execute()
+    for x in data['items']:
+        sn=x['snippet']
+        key=sn.get('description','').strip().split('\n')[-1]
+        if key in pending:
+            row=pending.pop(key)
+            row[row.pop('pending')]=sn['resourceId']['videoId']
+            save(state)
+    if pending:print('::warning::Uncertain uploads held for reconciliation. Inspect paper-videos.json before clearing pending.')
+
+def upload(api,path,details,state,sid,kind):
+    from googleapiclient.http import MediaFileUpload
+    from googleapiclient.errors import HttpError
+    row=state[sid]
+    media=MediaFileUpload(str(path),mimetype='video/mp4',resumable=True,chunksize=8*1024*1024)
+    req=api.videos().insert(part='snippet,status',notifySubscribers=kind=='full',
+        body={'snippet':details,'status':{'privacyStatus':'public','selfDeclaredMadeForKids':False}},media_body=media)
+    row['pending']=kind
+    save(state)
+    try:
+        resp=None
+        while resp is None:_,resp=req.next_chunk(num_retries=2)
+    except HttpError as e:
+        if any(code in e.content for code in [b'uploadLimitExceeded',b'quotaExceeded',b'dailyLimitExceeded']):
+            del row['pending']
+            state['cooldown']=int(time.time())+6*3600
+            save(state)
+            print('::warning::YouTube limit reached. Retry in a later slot.')
+            return
+        raise
+    row[kind]=resp['id']
+    del row['pending']
+    state.setdefault('recent',[]).append(int(time.time()))
+    save(state)
+    print('Uploaded',kind,BASE+row[kind])
+    if kind!='full':
+        print('Studio related video:',BASE+row['full'])
+        if os.environ.get('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                print(f"Set [Related video](https://studio.youtube.com/video/{row[kind]}/edit) to [the explainer]({BASE}{row['full']}).",file=f)
+
+def main():
+    preview=os.getenv('MODE','preview')=='preview'
+    only=os.getenv('ONLY','')
+    items=json.loads((SOURCE/'reels.json').read_text())['items']
+    state,legacy={},{}
+    now=int(time.time())
+    if not preview:
+        legacy=json.loads((STATE/'youtube.json').read_text())
+        if LOG.exists():state=json.loads(LOG.read_text())
+        if state.get('cooldown',0)>now:
+            print('YouTube cooldown active');return
+        api,playlist=account()
+        recover(api,playlist,state)
+        state['recent']=[t for t in state.get('recent',[]) if now-t<86400]
+        if len(state['recent'])>=int(os.getenv('YT_PER_DAY') or 3):
+            print('Daily allowance used');return
+    for sid,kind in queue(items,state,legacy,now,only):
+        row=state.setdefault(sid,{})
+        if not preview and kind!='full':
+            remote=api.videos().list(part='status,snippet',id=row['full']).execute()['items']
+            if not remote or remote[0]['snippet']['channelId']!=CHANNEL or remote[0]['status']['privacyStatus']!='public' or remote[0]['status']['uploadStatus']!='processed':
+                print('Waiting for public explainer',sid)
+                continue
+        try:
+            r=json.loads((SOURCE/'r'/(sid+'.json')).read_text())
+            if r['id']!=sid:raise ValueError('Mismatched paper')
+            sound=SOURCE/'a'/(sid+'-en.mp3')
+            if not sound.exists():raise ValueError('Missing recording')
+            fig=original(r)
+            example=original(r,'result')
+            for variant in KINDS if preview else [kind]:
+                path=OUT/(sid+'-'+variant+'.mp4')
+                render(r,sound,variant,path,fig,example)
+                details=metadata(r,variant,row.get('full','PREVIEW'),fig,example)
+                path.with_suffix('.json').write_text(json.dumps(details,indent=2))
+        except Exception:
+            if not preview:
+                row['after']=now+86400
+                save(state)
+            raise
+        if not preview:upload(api,path,details,state,sid,kind)
+        return
+    if preview:raise RuntimeError('No matching paper in feed')
+    print('No eligible uploads')
+
+if __name__=='__main__':main()

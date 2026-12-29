@@ -1,7 +1,5 @@
 name: Paper video compatibility
 on:
-  push:
-    paths: ['.github/workflows/paper-video-check.yml', 'paper_video/**']
   workflow_dispatch:
 permissions:
   contents: read

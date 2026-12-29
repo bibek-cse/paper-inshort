@@ -1,0 +1,79 @@
+name: PaperInShort · three videos per paper
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Paper ID (empty for next paper)
+        default: ''
+      mode:
+        description: Preview all three or publish one missing format
+        type: choice
+        options: [preview, publish]
+        default: preview
+  push:
+    branches: [main]
+    paths: ['paper_video/**', '.github/workflows/paper-series.yml']
+permissions:
+  contents: write
+concurrency:
+  group: youtube-post
+  cancel-in-progress: false
+jobs:
+  series:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
+      ONLY: ${{ inputs.only || '' }}
+      YT_PER_DAY: ${{ vars.YT_PER_DAY || '3' }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Install media tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq ffmpeg
+          pip install -q cryptography httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
+          python -m playwright install --with-deps chromium
+          python paper_video/test_series.py
+      - uses: actions/checkout@v4
+        with:
+          ref: reels
+          path: reels-out
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: env.MODE == 'publish'
+        with:
+          ref: youtube
+          path: yt-state
+      - uses: actions/checkout@v4
+        if: env.MODE == 'publish'
+        with:
+          ref: yt-login
+          path: yt-login
+          persist-credentials: false
+      - name: Load existing uploader
+        if: env.MODE == 'publish'
+        env:
+          CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: python .github/open.py
+      - name: Render previews without credentials
+        if: env.MODE == 'preview'
+        run: python paper_video/publish.py
+      - name: Publish next missing format
+        if: env.MODE == 'publish'
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: python paper_video/publish.py
+      - uses: actions/upload-artifact@v4
+        if: env.MODE == 'preview'
+        with:
+          name: paper-series-preview
+          path: films/
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,111 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;src:url(../assets/fonts/inter-latin-wght-normal.woff2);font-weight:100 900}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 85% 25%,#1c3859,transparent 60%),#081420;color:#f6faff;font:750 38px Inter,Arial,sans-serif;letter-spacing:-.025em}
+header,footer{display:flex;align-items:center;justify-content:space-between;position:absolute;left:5%;width:90%;top:5%;font-size:33px}
+header img{width:48px;vertical-align:middle;border-radius:12px}b{color:#ff986f}small{font-size:25px;text-transform:uppercase;color:#60e8ce;letter-spacing:3px}
+main{position:absolute;left:5%;width:90%;top:15%;height:61%;display:flex;align-items:center;justify-content:space-between;gap:4%}
+section{width:43%}h1{margin:22px 0;font-size:75px;line-height:1.07;overflow-wrap:anywhere;letter-spacing:-.04em}
+p{font-weight:500;font-size:34px;line-height:1.25;margin:0;color:#c5dbeb}
+article{width:53%;text-align:center}article img{max-width:100%;max-height:610px;border-radius:18px;background:white}
+footer{top:auto;bottom:3.5%;font-size:22px;color:#b2ccdf;font-weight:450;letter-spacing:0}
+.card{background:#172d45;border-radius:30px;padding:44px;font-size:48px;line-height:1.18;overflow-wrap:anywhere}.num{display:block;font-size:92px;color:#66efd5}
+.bar{display:flex;justify-content:space-between;margin:24px 0 10px;font-size:34px}.track{background:#324a65;border-radius:10px;overflow:hidden}.track div{height:22px;background:#61e7ce}
+.v header{top:6%;width:84%}.v main{top:12%;width:84%;height:48%;flex-direction:column;justify-content:center;gap:34px;text-align:center}
+.v section,.v article{width:100%}.v article img{max-height:540px}.v h1{font-size:73px}.v footer{bottom:17.5%;width:84%;font-size:22px}
+.next{color:#081420;background:#ff986f;padding:22px;border-radius:20px;font-size:43px;margin:20px 0}
+#cap{display:flex;align-items:center;position:absolute;top:16px;left:7%;width:78%;height:260px;border-left:9px solid var(--tone);padding-left:38px;font-size:68px;line-height:1.18;text-wrap:balance;font-weight:780}
+.w #cap{height:123px;width:87%;left:5%;font-size:47px}
+i{font-style:normal}.on{color:#ffeaa3}.off{opacity:0}
+</style>
+<header><div><img src="../assets/icons/icon-96.png"> Paper<b>InShort</b></div><small></small></header>
+<main><section><small></small><h1></h1><p></p></section><article></article></main>
+<footer><span></span><span>@PaperInShort</span></footer>
+<script>
+const $=s=>document.querySelector(s)
+let o,v,teaser,first
+async function setup(opts){
+ o=opts;v=o.kind!=='full';teaser=o.kind==='teaser';first=o.paper==='p-2410-10238'
+ document.body.className=v?'v':'w'
+ $('header small').textContent=teaser?'Watch next':v?'In brief':'Paper explained'
+ if(o.fig){let im=new Image;im.src=o.fig[0];await im.decode()}
+}
+function fit(e,h){
+ for(let n=parseFloat(getComputedStyle(e).fontSize);n>25&&(e.scrollHeight>h||e.scrollWidth>e.clientWidth+1);n-=2)e.style.fontSize=(n-2)+'px'
+}
+async function scene({line:l,label,mode}){
+ const a=$('article'),title=$('h1'),sub=$('p'),k=l.k
+ $('main').style.zoom='';a.replaceChildren();a.style.display='block';title.style.fontSize='';sub.style.fontSize=''
+ $('section small').textContent=label
+ title.textContent=k==='hook'?l.text:o.name
+ sub.textContent=''
+ const card=(s)=>{let b=document.createElement('div');b.className='card';b.textContent=s;a.append(b);fit(b,v?410:554);return b}
+ const figure=()=>{let im=new Image();im.src=o.fig[0];a.append(im)}
+ const show=o.fig&&['arch','why','idea','new','math'].includes(k)
+ $('footer span').textContent=(o.source||'PaperInShort')+(show&&mode!=='next'?'   /   Fig. '+o.fig[1]:'')
+ if(mode==='next'){
+   $('section small').textContent=teaser?'Watch next':'PaperInShort'
+   title.textContent=teaser?'How does it work?':'Explore more papers'
+   sub.textContent=teaser?'Watch the full breakdown':'Open the app for figures and results.'
+   if(teaser){
+     if(o.fig)figure()
+     else card(o.name)
+     const tag=document.createElement('div');tag.className='next';tag.textContent='▶  '+(o.fig?o.name.slice(0,42)+' Explained':'Watch the full video');a.append(tag)
+     if(o.fig)a.querySelector('img').style.maxHeight='335px'
+   }else{
+     a.innerHTML='<img width="285" src="../assets/qr.svg"><div class="next">Subscribe on YouTube</div><small>@PaperInShort</small>'
+   }
+  }else if(first&&o.example&&[0,1,6,18,19].includes(l.i)){
+   title.textContent=({0:'What was added to this photo?',1:'All three planes were added.',6:'What made the AI flag it?',18:'Can you trust the explanation?',19:'How does a mask become an answer?'})[l.i]
+   const photo=(mask)=>{
+     let box=document.createElement('div')
+     box.style.cssText='position:relative;overflow:hidden;border-radius:20px;aspect-ratio:350/210;width:100%;margin:auto'
+     let im=new Image();im.src=o.example[0];im.style.cssText='position:absolute;max-width:none;max-height:none;border-radius:0;width:457.143%;left:-12%;top:'+(mask?'-369%':'-28.57%')
+     box.append(im);return box
+   }
+   if(l.i===0){a.append(photo(false));if(teaser)sub.textContent='Make your guess    '+(mode==='normal'?'3':mode)}
+   else {a.style.display='flex';a.style.gap='12px';a.append(photo(false),photo(true));sub.textContent='White marks show the predicted edits.'}
+   $('footer span').textContent=o.source+'   /   Fig. 9'
+ }else if(!first&&o.example&&['abs','result','plot','chart'].includes(k)){
+   let im=new Image();im.src=o.example[0];a.append(im)
+   $('footer span').textContent=o.source+'   /   Fig. '+o.example[1]
+   sub.textContent=l.text; if(v)im.style.maxHeight='365px'
+ }else if(k==='hook'){
+   if(teaser){
+     $('section small').textContent='Make your prediction'
+     let b=card(mode==='normal'?'3':mode);b.classList.add('num')
+     sub.textContent=o.name
+   }else if(o.fig){figure();$('footer span').textContent+='   /   Fig. '+o.fig[1]}
+   else card(o.name)
+ }else if(show){
+   figure()
+   if(!v)sub.textContent=l.text
+ }else if(first&&(l.i===16||l.i===17)){
+   const loc=l.i===17
+   title.textContent=loc?'Where is the edit?':'Is the photo fake?'
+   const scores=loc?[91.4,91.1,81.8]:[80.4,77,76.7]
+   const b=card('')
+   b.innerHTML='<small>'+(loc?'IMD2020 · Pixel AUC':'Mean detection accuracy')+'</small>'
+   scores.forEach((x,i)=>b.innerHTML+='<div class="bar"><span>'+['ForgeryGPT','DiffForensics','FakeShield'][i]+'</span>'+x.toFixed(1)+'%</div><div class="track"><div style="width:'+x+'%;background:'+['#61e7ce','#ffa177','#91b4de'][i]+'"></div></div>')
+   $('footer span').textContent+='   /   Table '+(loc?'I':'II')
+ }else{
+   let b=card(l.text)
+   const n=k==='result'&&l.text.match(/\d+(?:\.\d+)?%/)
+   if(n){title.textContent=n[0];title.style.color='#60e8ce'}else title.style.color=''
+   if(teaser&&k==='limit')title.textContent='What could go wrong?'
+ }
+ if(k!=='result'||mode==='next')title.style.color=''
+ fit(title,v?232:330);fit(sub,v?130:240)
+ await Promise.all([...document.images].map(im=>im.decode()))
+ for(let n=0;n<6&&$('main').scrollHeight>$('main').clientHeight+12;n++){$('main').style.zoom=String(.96-.035*n)}
+}
+function captions(){document.body.style.background='transparent';document.body.innerHTML='<div id="cap"></div>'}
+function caption({words,j,tone}){
+ let a=0,z
+ do{z=Math.min(words.length,a+9);if(z<words.length&&words.length-z<3)z-=2;if(j<z)break;a=z}while(a<words.length)
+ const c=$('#cap');c.replaceChildren();c.style.setProperty('--tone',tone);let s=document.createElement('span');c.append(s)
+ for(let m=a;m<z;m++){let i=document.createElement('i');i.textContent=words[m];i.className=m===j?'on':m>j?'off':'';s.append(i,' ')}
+ fit(s,c.clientHeight)
+}
+</script>
