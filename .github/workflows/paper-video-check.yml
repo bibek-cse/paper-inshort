@@ -1,44 +1,19 @@
-name: Paper video compatibility
+name: Paper video queue tests
 on:
-  workflow_dispatch:
+  push:
+    paths: ['paper_video/**', '.github/workflows/paper-video-check.yml']
+  pull_request:
+    paths: ['paper_video/**']
 permissions:
   contents: read
 jobs:
-  check:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: pip install -q cryptography
-      - name: Open the existing automation
-        env:
-          CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-        run: python .github/open.py
-      - uses: actions/checkout@v4
-        with:
-          ref: yt-login
-          path: yt-login
-          persist-credentials: false
-      - run: pip install -q httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
-      - name: Check destination without uploading
-        env:
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-        run: |
-          python - <<'PY'
-          import pathlib,sys,inspect
-          sys.path.insert(0,'scripts/youtube')
-          import channel
-          a = channel.login(pathlib.Path('yt-login'))
-          print('channel login result',type(a).__name__)
-          if isinstance(a,tuple): print('channel types',[type(x).__name__ for x in a])
-          if hasattr(a,'channels'):
-              channel.verify(a)
-              c=a.channels().list(part='id',mine=True).execute()['items']
-              assert len(c)==1 and c[0]['id']=='UCDFJlNWVwFaiMCMAC1nMenQ'
-              print('channel verified PaperInShort')
-          PY
+      - run: pip install -q httpx playwright
+      - run: python paper_video/test_series.py

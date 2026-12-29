@@ -12,9 +12,6 @@ on:
         type: choice
         options: [preview, publish]
         default: preview
-  push:
-    branches: [main]
-    paths: ['paper_video/**', '.github/workflows/paper-series.yml']
 permissions:
   contents: write
 concurrency:
@@ -26,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.event.head_commit.message == 'Enable scheduled paper series and publish the first missing ForgeryGPT format')) && 'publish' || inputs.mode || 'preview' }}
-      ONLY: ${{ github.event_name == 'push' && 'p-2410-10238' || inputs.only || '' }}
+      MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
+      ONLY: ${{ inputs.only || '' }}
       YT_PER_DAY: ${{ vars.YT_PER_DAY || '3' }}
       PYTHONUNBUFFERED: '1'
     steps:
