@@ -95,3 +95,11 @@ jobs:
     steps:
       - run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/stories.yml/dispatches" -f ref=main
         env: {GH_TOKEN: '${{ github.token }}'}
+  wake:
+    needs: [plan, write]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/clock.yml/dispatches" -f ref=main
