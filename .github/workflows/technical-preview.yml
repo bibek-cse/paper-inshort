@@ -1,0 +1,23 @@
+name: Technical explainer verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['paper_video/narrate.py', '.github/workflows/technical-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq ffmpeg
+          pip install -q 'edge-tts>=7.2,<8' pymupdf httpx beautifulsoup4 playwright
+          python paper_video/narrate.py
