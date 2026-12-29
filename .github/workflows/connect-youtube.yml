@@ -1,0 +1,29 @@
+name: Connect YouTube
+# One-time sign-in in Google's TV style. Run it, open google.com/device on the phone, type the code from the log
+# (also in CODE.txt on the branch yt-login), choose @PaperInShort and allow. Posting starts by itself afterwards.
+# Needs the repository secret YT_CLIENT_SECRET, see docs/YOUTUBE.md.
+on: {workflow_dispatch: {}}
+permissions: {contents: write, actions: write}
+concurrency: {group: connect-youtube, cancel-in-progress: true}
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - run: pip install -q httpx cryptography google-api-python-client google-auth
+      - name: Sign in (open google.com/device and type the code)
+        env:
+          PYTHONUNBUFFERED: '1'
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/youtube/channel.py connect
+      - name: Start posting
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh workflow run youtube.yml -R "$GITHUB_REPOSITORY"

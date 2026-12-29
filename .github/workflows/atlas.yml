@@ -1,0 +1,60 @@
+name: Architecture atlas
+# Finds the original architecture diagram of new papers in every field, reads the names printed on it, places the parts and
+# lets the free offline model (Gemma, with the picture) explain them. The result is on the branch `atlas`; the app loads it from there.
+on:
+  schedule:
+    - cron: '37 3,7,11,15,19,23 * * *'
+  workflow_dispatch:
+    inputs:
+      find: {description: 'Minutes to look for diagrams', default: '60'}
+      explain: {description: 'Minutes to explain them', default: '165'}
+      each: {description: 'Most papers to look at', default: '400'}
+permissions:
+  contents: write
+concurrency:
+  group: architecture-atlas
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PYTHONUNBUFFERED: '1'
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'http://localhost:11434/v1' }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY || 'local' }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL || 'gemma4:12b' }}
+      LLM_NO_THINK: ${{ !secrets.LLM_BASE_URL && '1' || '' }}
+      OWN_LLM: ${{ secrets.LLM_BASE_URL != '' }}
+      ATLAS_PUSH: ${{ github.workspace }}/scripts/reels/push.sh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq tesseract-ocr libcairo2
+          pip install -q beautifulsoup4 lxml httpx numpy opencv-python-headless cairosvg pymupdf
+          python scripts/test_atlas.py
+      - name: Get the atlas made so far
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git clone -q --depth 1 --branch atlas "$url" atlas-out || { rm -rf atlas-out; git init -q atlas-out; git -C atlas-out remote add origin "$url"; }
+      - name: Find the diagrams and their parts
+        run: python scripts/atlas/make.py --out atlas-out --what find --minutes "${{ inputs.find || '60' }}" --each "${{ inputs.each || '400' }}"
+      - name: Start the offline model
+        if: env.OWN_LLM != 'true'
+        run: |
+          sudo fallocate -l 10G /mnt/spare && sudo chmod 600 /mnt/spare && sudo mkswap -q /mnt/spare && sudo swapon /mnt/spare || true
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=6500 OLLAMA_FLASH_ATTENTION=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 nohup ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 30); do curl -sf localhost:11434/api/version && break; sleep 2; done
+          ollama pull "$LLM_MODEL" | tail -1
+      - name: Explain the parts
+        run: python scripts/atlas/make.py --out atlas-out --what explain --minutes "${{ inputs.explain || '165' }}"
+      - name: What the model reported
+        if: always() && env.OWN_LLM != 'true'
+        run: grep -iE "error|warn|failed|unexpected|killed" /tmp/ollama.log | tail -20 || true

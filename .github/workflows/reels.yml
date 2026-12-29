@@ -1,0 +1,41 @@
+name: Voices for new papers
+# Emma reads every architecture that changed and every paper of the app that has no recording yet. No model is needed, so it is quick.
+# The full stories are written by "Full stories".
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: paper-voices
+  cancel-in-progress: false
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      PYTHONUNBUFFERED: '1'
+      NIS_REF: 575b16072b04839acf4702380e2d3044d7e1e6b6      # the version of the voice code; raise it to follow NewsInShorts
+      NIS_DIR: ${{ github.workspace }}/nis
+      NIS_ONLINE_SPEECH: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: bibek-cse/NewsInShorts, ref: '${{ env.NIS_REF }}', path: nis, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg tesseract-ocr libcairo2
+          pip install -q playwright beautifulsoup4 lxml httpx numpy soundfile PyYAML "edge-tts>=7.2,<8" opencv-python-headless cairosvg pymupdf
+          python -m playwright install --with-deps chromium
+          python scripts/test_reels.py
+      - name: Record
+        env: {VOICE_APART: '1'}
+        run: |
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch reels "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reels-out
+          python scripts/reels/make.py voice --out reels-out --minutes 50

@@ -1,0 +1,97 @@
+name: Full stories
+# Reads papers from the first to the last section and tells each one as a story: the paper in brief, problem, gap, idea, architecture, results,
+# novelty, weakness and takeaway. Several machines share the papers. Every line is checked against the paper, recorded by Emma with the music,
+# and goes online at once. While papers are left, the next round starts by itself.
+on:
+  schedule:
+    - cron: '37 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      only: {description: 'arXiv numbers or short IDs to tell first, separated by commas', default: ''}
+      machines: {description: 'Most machines at the same time', default: '8'}
+      each: {description: 'Most papers for one machine', default: '16'}
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: paper-stories
+  cancel-in-progress: false
+env:
+  PYTHONUNBUFFERED: '1'
+  NIS_REF: 575b16072b04839acf4702380e2d3044d7e1e6b6
+  NIS_DIR: ${{ github.workspace }}/nis
+  NIS_ONLINE_SPEECH: '1'
+  VOICE_APART: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      shares: ${{ steps.plan.outputs.shares }}
+      left: ${{ steps.plan.outputs.left }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - id: plan
+        env: {ONLY: '${{ inputs.only }}', MACHINES: "${{ inputs.machines || '8' }}", EACH: "${{ inputs.each || '16' }}"}
+        run: |
+          pip install -q beautifulsoup4 lxml httpx numpy opencv-python-headless
+          sudo apt-get update -qq && sudo apt-get install -yqq tesseract-ocr
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch reels "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reels-out
+          python scripts/reels/make.py plan --out reels-out --only "$ONLY" --machines "$MACHINES" --each "$EACH"
+  write:
+    needs: plan
+    if: needs.plan.outputs.left != '0' && needs.plan.outputs.left != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        ids: ${{ fromJSON(needs.plan.outputs.shares) }}
+    env:
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'http://localhost:11434/v1' }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY || 'local' }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL || 'gemma4:12b' }}
+      LLM_NO_THINK: ${{ !secrets.LLM_BASE_URL && '1' || '' }}
+      OWN_LLM: ${{ secrets.LLM_BASE_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: bibek-cse/NewsInShorts, ref: '${{ env.NIS_REF }}', path: nis, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg tesseract-ocr libcairo2
+          pip install -q playwright beautifulsoup4 lxml httpx numpy soundfile PyYAML "edge-tts>=7.2,<8" opencv-python-headless cairosvg pymupdf
+      - name: Start the local writer
+        if: env.OWN_LLM != 'true'
+        run: |
+          sudo fallocate -l 10G /mnt/spare && sudo chmod 600 /mnt/spare && sudo mkswap -q /mnt/spare && sudo swapon /mnt/spare || true
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=6500 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 nohup ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 30); do curl -sf localhost:11434/api/version && break; sleep 2; done
+          for i in 1 2 3; do ollama pull "$LLM_MODEL" | tail -1 && break; sleep 30; done
+      - name: Tell the papers
+        env: {IDS: '${{ matrix.ids }}'}
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch reels "$url" reels-out
+          git clone -q --depth 1 --branch atlas "$url" atlas-in || mkdir -p atlas-in
+          python scripts/reels/make.py stories --out reels-out --ids "$IDS" --minutes 310 --atlas atlas-in
+  again:
+    needs: [plan, write]
+    if: always() && needs.write.result != 'cancelled' && needs.write.result != 'skipped' && fromJSON(needs.plan.outputs.left || '0') > 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/stories.yml/dispatches" -f ref=main
+        env: {GH_TOKEN: '${{ github.token }}'}

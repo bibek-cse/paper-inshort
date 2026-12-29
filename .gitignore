@@ -1,0 +1,14 @@
+# The source is kept in a private repository. These folders only exist while a workflow has the encrypted code open.
+/scripts/
+/tests/
+/docs/
+/android-app/
+/tools/
+__pycache__/
+/reels-out/
+/atlas-in/
+/atlas-out/
+/yt-login/
+/yt-state/
+/nis/
+/films/

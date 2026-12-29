@@ -1,0 +1,13 @@
+name: Code key
+# Shows the public half of the key with which the source is locked. It can lock code, but it cannot open it.
+on: {workflow_dispatch: {}}
+permissions: {contents: read}
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q cryptography && python .github/open.py key
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
