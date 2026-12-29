@@ -1,0 +1,753 @@
+{
+ "model": "gemma4:12b",
+ "fig": {
+  "transformer": {
+   "hit": [
+    {
+     "step": "Tokens",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Positional · Encoding"
+    },
+    {
+     "step": "Query, key, value",
+     "best": 0.06,
+     "model": 0,
+     "ours": 0,
+     "text": "Multi-Head · Attention"
+    },
+    {
+     "step": "Attention",
+     "best": 0.89,
+     "model": 0,
+     "ours": 0,
+     "text": "Multi-Head · Attention"
+    },
+    {
+     "step": "Many heads",
+     "best": 0.86,
+     "model": 1,
+     "ours": 1,
+     "text": "Multi-Head · Attention"
+    },
+    {
+     "step": "Feed-forward",
+     "best": 0.14,
+     "model": 1,
+     "ours": 1,
+     "text": "Norm Norm"
+    }
+   ],
+   "s": 53
+  },
+  "senet": {
+   "hit": [
+    {
+     "step": "Squeeze",
+     "best": 0.18,
+     "model": 1,
+     "ours": 1,
+     "text": "1x1xC"
+    },
+    {
+     "step": "Excite",
+     "best": 0.36,
+     "model": 0,
+     "ours": 0,
+     "text": "1x1xC"
+    },
+    {
+     "step": "Sigmoid",
+     "best": 0.55,
+     "model": 1,
+     "ours": 1,
+     "text": "1x1xC"
+    },
+    {
+     "step": "Scale",
+     "best": 0.04,
+     "model": 0,
+     "ours": 0,
+     "text": "scale"
+    }
+   ],
+   "s": 23
+  },
+  "vit": {
+   "hit": [
+    {
+     "step": "Cut",
+     "best": 0.57,
+     "model": 1,
+     "ours": 1,
+     "text": "Sz HH in"
+    },
+    {
+     "step": "Embed",
+     "best": 0.96,
+     "model": 0,
+     "ours": 0,
+     "text": "Patch · Position · Embedding Extra learn"
+    },
+    {
+     "step": "Class token",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Extra learnable [class] embedding"
+    },
+    {
+     "step": "Encoder",
+     "best": 0.99,
+     "model": 1,
+     "ours": 1,
+     "text": "Transformer Encoder"
+    },
+    {
+     "step": "Head",
+     "best": 0.94,
+     "model": 1,
+     "ours": 1,
+     "text": "MLP Head"
+    }
+   ],
+   "s": 39
+  },
+  "mae": {
+   "hit": [
+    {
+     "step": "Mask",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "input"
+    },
+    {
+     "step": "Encoder",
+     "best": 0.97,
+     "model": 1,
+     "ours": 1,
+     "text": "encoder"
+    },
+    {
+     "step": "Mask tokens",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "decoder"
+    },
+    {
+     "step": "Decoder",
+     "best": 0.99,
+     "model": 1,
+     "ours": 1,
+     "text": "decoder"
+    }
+   ],
+   "s": 29
+  },
+  "clip": {
+   "hit": [
+    {
+     "step": "Image encoder",
+     "best": 0.98,
+     "model": 1,
+     "ours": 1,
+     "text": "Image Encoder"
+    },
+    {
+     "step": "Text encoder",
+     "best": 0.98,
+     "model": 0,
+     "ours": 0,
+     "text": "Text Encoder"
+    },
+    {
+     "step": "Match",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Contrastive pre-training"
+    },
+    {
+     "step": "Zero-shot use",
+     "best": 0.11,
+     "model": 1,
+     "ours": 1,
+     "text": "Use for zero-shot Prediction"
+    }
+   ],
+   "s": 32
+  },
+  "aasist": {
+   "hit": [
+    {
+     "step": "Raw audio",
+     "best": 0.33,
+     "model": 0,
+     "ours": 0,
+     "text": "Speech"
+    },
+    {
+     "step": "Two graphs",
+     "best": 0.11,
+     "model": 1,
+     "ours": 0,
+     "text": "HS-GAL! max graph operation"
+    },
+    {
+     "step": "Mixed attention",
+     "best": 0.98,
+     "model": 0,
+     "ours": 0,
+     "text": "hetero ATT"
+    },
+    {
+     "step": "Max branches",
+     "best": 0.33,
+     "model": 0,
+     "ours": 0,
+     "text": "BO"
+    },
+    {
+     "step": "Readout",
+     "best": 0.98,
+     "model": 1,
+     "ours": 1,
+     "text": "readout"
+    }
+   ],
+   "s": 38
+  },
+  "arcface": {
+   "hit": [
+    {
+     "step": "Backbone",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "We"
+    },
+    {
+     "step": "Normalise",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Normalized"
+    },
+    {
+     "step": "Add margin",
+     "best": 0.02,
+     "model": 0,
+     "ours": 0,
+     "text": "ArcFace"
+    },
+    {
+     "step": "Rescale",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Softmax"
+    }
+   ],
+   "s": 37
+  },
+  "ddpm": {
+   "err": "IndexError('list index out of range')"
+  },
+  "hidden": {
+   "hit": [
+    {
+     "step": "Encoder",
+     "best": 0.07,
+     "model": 0,
+     "ours": 0,
+     "text": "Encoder E"
+    },
+    {
+     "step": "Noise layer",
+     "best": 0.96,
+     "model": 1,
+     "ours": 1,
+     "text": "Noise · Layer"
+    },
+    {
+     "step": "Decoder",
+     "best": 0.11,
+     "model": 0,
+     "ours": 0,
+     "text": "Decoder D"
+    },
+    {
+     "step": "Critic",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Adversarial (Generator) · Loss L"
+    }
+   ],
+   "s": 36
+  },
+  "trufor": {
+   "hit": [
+    {
+     "step": "Noise print",
+     "best": 0.97,
+     "model": 1,
+     "ours": 1,
+     "text": "Noiseprint++ · Extractor"
+    },
+    {
+     "step": "Fusion",
+     "best": 0.03,
+     "model": 0,
+     "ours": 0,
+     "text": "Encoder"
+    },
+    {
+     "step": "Anomaly map",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Noiseprint++ · Extractor"
+    },
+    {
+     "step": "Confidence map",
+     "best": 0.0,
+     "model": 0,
+     "ours": 0,
+     "text": "Noiseprint++ · Extractor"
+    },
+    {
+     "step": "Score",
+     "best": 0.38,
+     "model": 0,
+     "ours": 0,
+     "text": "Integrity Score"
+    }
+   ],
+   "s": 35
+  },
+  "sam": {
+   "hit": [
+    {
+     "step": "Image encoder",
+     "best": 0.99,
+     "model": 1,
+     "ours": 1,
+     "text": "image encoder"
+    },
+    {
+     "step": "Prompt encoder",
+     "best": 0.89,
+     "model": 1,
+     "ours": 1,
+     "text": "prompt encoder"
+    },
+    {
+     "step": "Mask decoder",
+     "best": 0.96,
+     "model": 1,
+     "ours": 1,
+     "text": "decoder"
+    },
+    {
+     "step": "Three answers",
+     "best": 0.01,
+     "model": 0,
+     "ours": 0,
+     "text": "/conv · image embedding mask"
+    }
+   ],
+   "s": 26
+  },
+  "detr": {
+   "hit": [
+    {
+     "step": "Backbone",
+     "best": 0.48,
+     "model": 1,
+     "ours": 1,
+     "text": "backbone set of image features:!"
+    },
+    {
+     "step": "Encoder",
+     "best": 0.31,
+     "model": 1,
+     "ours": 1,
+     "text": "transformer · encoder"
+    },
+    {
+     "step": "Queries",
+     "best": 0.45,
+     "model": 1,
+     "ours": 1,
+     "text": "object queries · ew"
+    },
+    {
+     "step": "Matching",
+     "best": 0.87,
+     "model": 0,
+     "ours": 1,
+     "text": "class · FFN · box · no · object · ew"
+    }
+   ],
+   "s": 33
+  },
+  "fasterrcnn": {
+   "hit": [
+    {
+     "step": "Shared features",
+     "best": 0.38,
+     "model": 1,
+     "ours": 0,
+     "text": "feature maps"
+    },
+    {
+     "step": "Region proposals",
+     "best": 0.28,
+     "model": 1,
+     "ours": 1,
+     "text": "Region Proposal N etworka&"
+    },
+    {
+     "step": "Anchors",
+     "best": 0.09,
+     "model": 0,
+     "ours": 0,
+     "text": "conv layers"
+    },
+    {
+     "step": "Second look",
+     "best": 0.18,
+     "model": 0,
+     "ours": 0,
+     "text": "classifier"
+    }
+   ],
+   "s": 31
+  }
+ },
+ "draw": {
+  "2605.14885": {
+   "plan": {
+    "blocks": [
+     {
+      "id": "c",
+      "name": "NSP Branch",
+      "kind": "block",
+      "group": "NSP Branch"
+     },
+     {
+      "id": "d",
+      "name": "NSP Decoder",
+      "kind": "decoder",
+      "group": "NSP Branch"
+     },
+     {
+      "id": "e",
+      "name": "Shared Encoder",
+      "kind": "encoder",
+      "group": "Shared Encoder"
+     },
+     {
+      "id": "f",
+      "name": "MIM Branch",
+      "kind": "block",
+      "group": "MIM Branch"
+     },
+     {
+      "id": "g",
+      "name": "Multi-scale Linguistic Alignment",
+      "kind": "fusion",
+      "group": "Alignment"
+     },
+     {
+      "id": "h",
+      "name": "Frozen Teacher Encoder",
+      "kind": "encoder",
+      "group": "NSP Branch"
+     }
+    ],
+    "arrows": [
+     [
+      "e",
+      "c",
+      "small-scale"
+     ],
+     [
+      "c",
+      "d",
+      "upsampled"
+     ],
+     [
+      "e",
+      "d",
+      "cross-attention"
+     ],
+     [
+      "h",
+      "d",
+      "target"
+     ],
+     [
+      "e",
+      "f",
+      "masked"
+     ],
+     [
+      "c",
+      "f",
+      "context"
+     ],
+     [
+      "g",
+      "f",
+      "cues"
+     ],
+     [
+      "e",
+      "g",
+      "features"
+     ]
+    ]
+   },
+   "at": [
+    null,
+    null,
+    "c",
+    "d"
+   ],
+   "s": 237
+  },
+  "2603.29029": {
+   "plan": {
+    "blocks": [
+     {
+      "id": "a",
+      "name": "Ad hoc designs",
+      "kind": "features",
+      "group": "Existing Methods"
+     },
+     {
+      "id": "b",
+      "name": "MMFace-DiT",
+      "kind": "block"
+     },
+     {
+      "id": "c",
+      "name": "Dual-stream transformer block",
+      "kind": "block"
+     },
+     {
+      "id": "d",
+      "name": "Spatial tokens",
+      "kind": "input"
+     },
+     {
+      "id": "e",
+      "name": "Semantic tokens",
+      "kind": "input"
+     },
+     {
+      "id": "f",
+      "name": "Modality Embedder",
+      "kind": "encoder"
+     },
+     {
+      "id": "g",
+      "name": "VAE",
+      "kind": "encoder"
+     },
+     {
+      "id": "h",
+      "name": "RoPE Attention",
+      "kind": "attention"
+     }
+    ],
+    "arrows": [
+     [
+      "a",
+      "b",
+      ""
+     ],
+     [
+      "d",
+      "f",
+      ""
+     ],
+     [
+      "f",
+      "c",
+      "spatial"
+     ],
+     [
+      "e",
+      "c",
+      "semantic"
+     ],
+     [
+      "c",
+      "h",
+      "query"
+     ],
+     [
+      "h",
+      "b",
+      "fused"
+     ],
+     [
+      "g",
+      "c",
+      "latent"
+     ]
+    ]
+   },
+   "at": [
+    "a",
+    "b",
+    "c",
+    "h"
+   ],
+   "s": 220
+  },
+  "2608.29021": {
+   "plan": {
+    "blocks": [
+     {
+      "id": "a",
+      "name": "Input Audio",
+      "kind": "input"
+     },
+     {
+      "id": "b",
+      "name": "EAT-large",
+      "kind": "encoder",
+      "group": "SSL Front-ends"
+     },
+     {
+      "id": "c",
+      "name": "XLS-R-300M",
+      "kind": "encoder",
+      "group": "SSL Front-ends"
+     },
+     {
+      "id": "d",
+      "name": "Layer-wise weighted fusion",
+      "kind": "fusion",
+      "group": "Dual-Domain Fusion"
+     },
+     {
+      "id": "e",
+      "name": "Token-level fusion",
+      "kind": "fusion",
+      "group": "Dual-Domain Fusion"
+     },
+     {
+      "id": "f",
+      "name": "Multi-head attentive statistics pooling",
+      "kind": "attention",
+      "group": "Pooling"
+     },
+     {
+      "id": "g",
+      "name": "Binary MLP head",
+      "kind": "block"
+     },
+     {
+      "id": "h",
+      "name": "Conservative speech refinement",
+      "kind": "block",
+      "group": "Refinement"
+     }
+    ],
+    "arrows": [
+     [
+      "a",
+      "b",
+      ""
+     ],
+     [
+      "a",
+      "c",
+      ""
+     ],
+     [
+      "b",
+      "d",
+      ""
+     ],
+     [
+      "c",
+      "d",
+      ""
+     ],
+     [
+      "d",
+      "e",
+      ""
+     ],
+     [
+      "e",
+      "f",
+      ""
+     ],
+     [
+      "f",
+      "g",
+      ""
+     ],
+     [
+      "g",
+      "h",
+      ""
+     ]
+    ]
+   },
+   "at": [
+    null,
+    null,
+    null,
+    "h"
+   ],
+   "s": 222
+  }
+ },
+ "pull": 35,
+ "mind": {
+  "w": {
+   "name": 2.276,
+   "words": 1.1627,
+   "model": 1.6008,
+   "box": -0.0511,
+   "panel": 0.1918,
+   "size": 0.3193,
+   "loose": -1.2433,
+   "bias": -3.0011
+  },
+  "n": 128,
+  "ok": 27
+ },
+ "cut": {
+  "0": [
+   0.0975,
+   0.7610619469026548,
+   0.1425,
+   0.11209439528023599
+  ],
+  "1": [
+   0.5116,
+   0.286,
+   0.0595,
+   0.2237
+  ],
+  "2": [
+   0.7625,
+   0.6135693215339233,
+   0.13666666666666666,
+   0.10324483775811209
+  ]
+ },
+ "cut_s": 36
+}
