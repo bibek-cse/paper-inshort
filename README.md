@@ -2,8 +2,6 @@
 
 <a href="https://bibek-cse.github.io/paper-inshort/"><img src="assets/readme/hero.webp" width="100%" alt="PaperInShort: research papers in two minutes. Watch the idea, the architecture and the results. Then open the paper."></a>
 
-<br><br>
-
 [![Open the free app](https://img.shields.io/badge/Open_the_free_app-FF8573?style=for-the-badge)](https://bibek-cse.github.io/paper-inshort/)
 [![Watch on YouTube](https://img.shields.io/badge/Watch_on_YouTube-0D121D?style=for-the-badge&logo=youtube&logoColor=FF8573)](https://www.youtube.com/@PaperInShort)
 
@@ -21,9 +19,9 @@ PaperInShort turns new research papers into short narrated videos. A full story 
 
 <table>
 <tr>
-<td width="33%" align="center"><img src="assets/readme/watch.webp" alt="A short about a CVPR 2026 paper"><br><b>Watch</b><br>Swipe to the next paper.</td>
-<td width="33%" align="center"><img src="assets/readme/proof.webp" alt="The proof view with the lines of a short"><br><b>Check</b><br>See the paper behind the words.</td>
-<td width="33%" align="center"><img src="assets/readme/discover.webp" alt="The Discover page with topics"><br><b>Discover</b><br>Pick your topic.</td>
+<td width="33%" align="center" valign="top"><img src="assets/readme/watch.webp" alt="A short about a CVPR 2026 paper"><br><b>Watch</b><br>Swipe to the next paper.</td>
+<td width="33%" align="center" valign="top"><img src="assets/readme/proof.webp" alt="The proof view with the lines of a short"><br><b>Check</b><br>See the paper behind the words.</td>
+<td width="33%" align="center" valign="top"><img src="assets/readme/discover.webp" alt="The Discover page with topics"><br><b>Discover</b><br>Pick your topic.</td>
 </tr>
 </table>
 
@@ -43,11 +41,9 @@ Deepfakes · Forensics · Watermarking · Face · Voice · Signature · Biometri
 
 ## Put it on your phone
 
-| | |
-|---|---|
-| **Android** | Open the [app](https://bibek-cse.github.io/paper-inshort/) in Chrome, then menu → **Install app** |
-| **iPhone** | Open it in Safari, then **Share → Add to Home Screen** |
-| **Laptop** | Click the install icon in the address bar |
+- **Android:** open the [app](https://bibek-cse.github.io/paper-inshort/) in Chrome, then menu → **Install app**
+- **iPhone:** open it in Safari, then **Share → Add to Home Screen**
+- **Laptop:** click the install icon in the address bar
 
 <div align="center">
 
