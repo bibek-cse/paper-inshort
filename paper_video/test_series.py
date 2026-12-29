@@ -61,4 +61,46 @@ class Series(unittest.TestCase):
             self.assertNotIn('pending',state[FIRST])
             self.assertGreater(state['cooldown'],0)
             self.assertNotIn('full',state[FIRST])
+
+class Pacing(unittest.TestCase):
+    def test_four_to_seven(self):
+        from pacing import allowed,record,DAY,IST
+        from datetime import datetime
+        from unittest.mock import patch
+        start=int(datetime(2027,1,1,0,41,tzinfo=IST).timestamp())
+        state={}
+        with patch.dict(os.environ,{'YT_PER_DAY':'3','YT_SERIES_PAUSED':'0'}):
+            for day,target in enumerate((4,5,6,7,7,7)):
+                uploads=0
+                for hour in range(24):
+                    now=start+day*DAY+hour*3600
+                    if allowed(state,now)[0]:
+                        record(state,str(uploads//3),KINDS[uploads%3],now)
+                        uploads+=1
+                self.assertEqual(uploads,target*3)
+                self.assertEqual(len(state['daily']['finished']),target)
+                self.assertFalse(allowed(state,now,False)[0])
+    def test_limit_and_reduction(self):
+        from pacing import daily,allowed,DAY
+        state={}
+        d=daily(state,100000)
+        d.update(target=7,limited=True)
+        state['cooldown']=100100
+        self.assertFalse(allowed(state,100010)[0])
+        self.assertEqual(daily(state,100000+DAY)['target'],4)
+    def test_pause_and_rolling(self):
+        from pacing import allowed
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'YT_SERIES_PAUSED':'1'}):
+            self.assertFalse(allowed({},1000)[0])
+        self.assertFalse(allowed({'recent':[1000]*21},1001)[0])
+    def test_partial_day(self):
+        from pacing import record,daily,DAY
+        state={}
+        daily(state,100000)['target']=6
+        record(state,'paper','full',100000)
+        record(state,'paper','education',100001)
+        self.assertFalse(state['daily']['finished'])
+        self.assertEqual(daily(state,100000+DAY)['target'],5)
+
 if __name__=='__main__':unittest.main()

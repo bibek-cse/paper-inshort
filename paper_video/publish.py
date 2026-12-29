@@ -1,6 +1,7 @@
 """Persistent per-format queue. One new public upload per scheduled slot."""
 import json,os,re,subprocess,sys,time
 from pathlib import Path
+from pacing import DAY,allowed,daily,record,report
 from render import FIRST,KINDS,ROOT,original,render,discover
 
 CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
@@ -79,8 +80,9 @@ def recover(api,playlist,state):
         key=sn.get('description','').strip().split('\n')[-1]
         if key in pending:
             row=pending.pop(key)
-            row[row.pop('pending')]=sn['resourceId']['videoId']
-            state.setdefault('recent',[]).append(int(time.time()))
+            kind=row.pop('pending')
+            row[kind]=sn['resourceId']['videoId']
+            record(state,key.split('/')[1],kind,int(time.time()))
             save(state)
     if pending:print('::warning::Uncertain uploads held for reconciliation. Inspect paper-videos.json before clearing pending.')
 
@@ -89,7 +91,10 @@ def upload(api,path,details,state,sid,kind):
     from googleapiclient.errors import HttpError
     row=state[sid]
     media=MediaFileUpload(str(path),mimetype='video/mp4',resumable=True,chunksize=8*1024*1024)
-    req=api.videos().insert(part='snippet,status',notifySubscribers=kind=='full',
+    now=int(time.time())
+    if not allowed(state,now,False)[0]:return
+    notify=kind=='full' and sum(t>now-DAY for t in state.get('full_times',[]))<3
+    req=api.videos().insert(part='snippet,status',notifySubscribers=notify,
         body={'snippet':details,'status':{'privacyStatus':'public','selfDeclaredMadeForKids':False}},media_body=media)
     row['pending']=kind
     save(state)
@@ -99,14 +104,18 @@ def upload(api,path,details,state,sid,kind):
     except HttpError as e:
         if any(code in e.content for code in [b'uploadLimitExceeded',b'quotaExceeded',b'dailyLimitExceeded']):
             del row['pending']
-            state['cooldown']=int(time.time())+6*3600
+            now=int(time.time())
+            state['cooldown']=now+DAY
+            daily(state,now)['limited']=True
+            report(state,now)
             save(state)
             print('::warning::YouTube limit reached. Retry in a later slot.')
             return
         raise
     row[kind]=resp['id']
     del row['pending']
-    state.setdefault('recent',[]).append(int(time.time()))
+    record(state,sid,kind,int(time.time()))
+    report(state,int(time.time()))
     save(state)
     print('Uploaded',kind,BASE+row[kind])
     if kind!='full':
@@ -125,19 +134,19 @@ def main():
         if os.getenv('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Publish from main only')
         legacy=json.loads((STATE/'youtube.json').read_text())
         if LOG.exists():state=json.loads(LOG.read_text())
-        if state.get('cooldown',0)>now:
-            print('YouTube cooldown active');return
+        scheduled=os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch'
+        if not report(state,now,scheduled):return
         api,playlist=account()
         recover(api,playlist,state)
-        state['recent']=[t for t in state.get('recent',[]) if now-t<86400]
-        if len(state['recent'])>=int(os.getenv('YT_PER_DAY') or 3):
-            print('Daily allowance used');return
+        if not allowed(state,int(time.time()),scheduled)[0]:return
     for sid,kind in queue(items,state,legacy,now,only):
         row=state.setdefault(sid,{})
         if not preview and kind!='full':
             remote=api.videos().list(part='status,snippet',id=row['full']).execute()['items']
             if not remote or remote[0]['snippet']['channelId']!=CHANNEL or remote[0]['status']['privacyStatus']!='public' or remote[0]['status']['uploadStatus']!='processed':
                 print('Waiting for public explainer',sid)
+                if remote and remote[0]['status']['uploadStatus']=='uploaded':
+                    return
                 continue
         try:
             r=json.loads((SOURCE/'r'/(sid+'.json')).read_text())

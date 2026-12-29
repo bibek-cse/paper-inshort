@@ -1,7 +1,10 @@
 name: PaperInShort · three videos per paper
 on:
+  push:
+    branches: [main]
+    paths: ['paper_video/pacing.py', '.github/workflows/paper-series.yml']
   schedule:
-    - cron: '23 1,10,19 * * *'
+    - cron: '11 * * * *'
   workflow_dispatch:
     inputs:
       only:
@@ -25,7 +28,8 @@ jobs:
     env:
       MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
       ONLY: ${{ inputs.only || '' }}
-      YT_PER_DAY: ${{ vars.YT_PER_DAY || '3' }}
+      YT_PER_DAY: ${{ vars.YT_PER_DAY }}
+      YT_SERIES_PAUSED: ${{ vars.YT_SERIES_PAUSED }}
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +37,17 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
+      - uses: actions/checkout@v4
+        if: env.MODE == 'publish' || github.event_name == 'push'
+        with:
+          ref: youtube
+          path: yt-state
+      - name: Check daily paper budget and YouTube cooldown
+        id: gate
+        if: env.MODE == 'publish' || github.event_name == 'push'
+        run: python paper_video/pacing.py
       - name: Install media tools
+        if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         run: |
           sudo apt-get update -qq
           sudo apt-get install -yqq ffmpeg
@@ -41,39 +55,36 @@ jobs:
           python -m playwright install --with-deps chromium
           python paper_video/test_series.py
       - uses: actions/checkout@v4
+        if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         with:
           ref: reels
           path: reels-out
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: env.MODE == 'publish'
-        with:
-          ref: youtube
-          path: yt-state
-      - uses: actions/checkout@v4
-        if: env.MODE == 'publish'
+        if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
         with:
           ref: yt-login
           path: yt-login
           persist-credentials: false
       - name: Load existing uploader
-        if: env.MODE == 'publish'
+        if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
         env:
           CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
         run: python .github/open.py
       - name: Render previews without credentials
-        if: env.MODE == 'preview'
+        if: env.MODE == 'preview' && github.event_name != 'push'
         run: python paper_video/publish.py
       - name: Publish next missing format
-        if: env.MODE == 'publish'
+        if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
         run: python paper_video/publish.py
       - uses: actions/upload-artifact@v4
-        if: env.MODE == 'preview'
+        if: env.MODE == 'preview' && github.event_name != 'push'
         with:
           name: paper-series-preview
           path: films/
           retention-days: 7
           if-no-files-found: error
+
