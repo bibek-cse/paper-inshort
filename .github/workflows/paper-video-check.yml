@@ -20,14 +20,27 @@ jobs:
         env:
           CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
         run: python .github/open.py
-      - name: Verify uploader interface without account access
+      - uses: actions/checkout@v4
+        with:
+          ref: yt-login
+          path: yt-login
+          persist-credentials: false
+      - run: pip install -q httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
+      - name: Check destination without uploading
+        env:
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
         run: |
           python - <<'PY'
-          import ast, pathlib
-          for file in ('channel','post','film'):
-              src = pathlib.Path('scripts/youtube',file+'.py')
-              tree = ast.parse(src.read_text())
-              for fn in tree.body:
-                  if isinstance(fn,ast.FunctionDef) and not fn.name.startswith('_'):
-                      print(file,fn.name,','.join(a.arg for a in fn.args.args))
+          import pathlib,sys,inspect
+          sys.path.insert(0,'scripts/youtube')
+          import channel
+          a = channel.login(pathlib.Path('yt-login'))
+          print('channel login result',type(a).__name__)
+          if isinstance(a,tuple): print('channel types',[type(x).__name__ for x in a])
+          if hasattr(a,'channels'):
+              channel.verify(a)
+              c=a.channels().list(part='id',mine=True).execute()['items']
+              assert len(c)==1 and c[0]['id']=='UCDFJlNWVwFaiMCMAC1nMenQ'
+              print('channel verified PaperInShort')
           PY
