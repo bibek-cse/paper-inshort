@@ -148,12 +148,18 @@ def render(r,sound,kind,out,fig=None,example=None):
     from contextlib import ExitStack
     out=Path(out).resolve()
     out.parent.mkdir(exist_ok=True,parents=True)
-    rows=plan(r,kind)
+    visuals=None
+    if kind=='full':
+        from technical import prepare
+        rows,sound,visuals=prepare(r,out)
+    else:
+        rows=plan(r,kind)
     for row in rows:
-        if row['k']=='result':row['table']=result_table(r,row['text'])
+        if not visuals and row['k']=='result':row['table']=result_table(r,row['text'])
     vertical=kind!='full'
     w,h=(1080,1920) if vertical else (1920,1080)
-    total=rows[-1]['until']+2.12
+    tail=4.8 if visuals else 2.12
+    total=rows[-1]['until']+tail
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         d=Path(tmp)
         pl=stack.enter_context(sync_playwright())
@@ -162,10 +168,13 @@ def render(r,sound,kind,out,fig=None,example=None):
         page=browser.new_page(viewport=dict(width=w,height=h))
         page.goto((ROOT/'paper_video/scene.html').as_uri())
         page.evaluate('o=>setup(o)',dict(name=r['name'],paper=r['id'],source=r.get('arxiv') or r.get('doi') or r.get('v'),kind=kind,fig=fig,example=example))
+        if visuals:
+            page.evaluate('v=>window.visuals=v',visuals)
         page.evaluate('document.fonts.ready')
         frames=[]
         def snap(t,j,mode='normal'):
-            page.evaluate('o=>scene(o)',dict(line=rows[j],label=LABEL.get(rows[j]['k'],'Method'),mode=mode))
+            fn_js='o=>technical(o)' if visuals and mode!='next' else 'o=>scene(o)'
+            page.evaluate(fn_js,dict(line=rows[j],label=LABEL.get(rows[j]['k'],rows[j]['k'].title()),mode=mode))
             fn='s%d.jpg'%len(frames)
             page.screenshot(path=str(d/fn),quality=95)
             frames.append((t,fn))
@@ -175,6 +184,7 @@ def render(r,sound,kind,out,fig=None,example=None):
             if j==0 and kind=='teaser':
                 for n in (1,2):
                     if l['until']>n+.15:snap(n,j,str(3-n))
+        if visuals:page.evaluate('resetTechnical()')
         snap(total-4.8,-1,'next')
         def playlist(name,items):
             with open(d/name,'w') as f:
@@ -187,7 +197,10 @@ def render(r,sound,kind,out,fig=None,example=None):
             length=l['stop']-l['start']
             audio.append(f"[0:a]atrim={l['start']}:{l['stop']},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={length-.065}:d=0.06[a{j}]")
         audio.append(''.join(f'[a{j}]' for j in range(len(rows)))+f'concat=n={len(rows)}:v=0:a=1,apad=pad_dur=2.12,aresample=48000[a]')
-        run('-i',sound,'-filter_complex',';'.join(audio),'-map','[a]',d/'audio.wav')
+        if visuals:
+            run('-i',sound,'-af','apad=pad_dur=4.8,aresample=48000',d/'audio.wav')
+        else:
+            run('-i',sound,'-filter_complex',';'.join(audio),'-map','[a]',d/'audio.wav')
         page.set_viewport_size(dict(width=w,height=300 if vertical else 160))
         page.evaluate('captions()')
         page.screenshot(path=str(d/'blank.png'),omit_background=True)
@@ -200,7 +213,7 @@ def render(r,sound,kind,out,fig=None,example=None):
                 fn='c%d.png'%len(caps)
                 page.screenshot(path=str(d/fn),omit_background=True)
                 caps.append((t,fn))
-        caps.append((total-2.12,'blank.png'))
+        caps.append((total-tail,'blank.png'))
         playlist('words.txt',caps)
         streams=[]
         for path in ('slides.txt','words.txt'):
@@ -210,5 +223,6 @@ def render(r,sound,kind,out,fig=None,example=None):
         streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(out)]))['streams']
         if len(streams)!=2 or (streams[0]['width'],streams[0]['height'])!=(w,h) or streams[1]['codec_type']!='audio' or any(abs(float(x['duration'])-total)>.15 for x in streams):
             raise ValueError('Invalid export')
+        if visuals:Path(sound).unlink(missing_ok=True)
         print('rendered',r['id'],kind,round(total,1))
         return total

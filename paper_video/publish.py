@@ -44,19 +44,23 @@ def metadata(r,kind,full,fig,example=None):
            'education':name+' in Brief | The Research Explained #Shorts',
            'teaser':r.get('hook','').strip()+' | '+name+' #Shorts'}[kind]
     if r['id']==FIRST:
-        title={'full':'Can AI Spot a Fake Photo? ForgeryGPT Explained in 2 Minutes',
+        title={'full':'ForgeryGPT Explained | How AI Finds Edited Pixels, Architecture and Ablations',
                'education':'How ForgeryGPT Finds Edited Pixels in a Photo #Shorts',
                'teaser':'Can AI Explain a Fake Photo? The ForgeryGPT Challenge #Shorts'}[kind]
     prefix=('Explore the method and evidence behind '+name+'.' if kind=='full' else
             'Watch the full '+name+' breakdown on @PaperInShort\n'+BASE+full)
     text=[prefix,r['t'],r.get('au'),r.get('url') or r.get('page')]
+    if kind=='full' and r.get('technical'):
+        info=r['technical']
+        text.extend([info['pdf'],f"Original architecture: Figure {info['figure']}, page {info['page']}. Reproduced PDF excerpts and crops. {r['lic']}",info['chapters']])
+        example=fig=None
     if example:text.append(f"Figure {example[1]} from the paper, resized or cropped. {r.get('lic')}")
     if fig:text.append(f"Figure {fig[1]} from the paper, resized. {r.get('lic')}")
     if r['id']==FIRST and kind!='teaser':text.append('Charts adapted from Zhang et al., Tables I and II.')
-    if fig or example or r['id']==FIRST:text.append('https://creativecommons.org/licenses/by/4.0/' if r.get('lic')=='CC BY 4.0' else 'https://creativecommons.org/publicdomain/zero/1.0/')
+    if r.get("technical") or fig or example or r['id']==FIRST:text.append('https://creativecommons.org/licenses/by/4.0/' if r.get('lic')=='CC BY 4.0' else 'https://creativecommons.org/publicdomain/zero/1.0/')
     text+=['Explore the app https://bibek-cse.github.io/paper-inshort/',
            'Subscribe https://www.youtube.com/@PaperInShort?sub_confirmation=1',
-           'Edited PaperInShort narration. Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
+           'Narrated by Emma (synthetic voice) · PaperInShort' if kind=='full' else 'Edited PaperInShort narration. Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
            '#PaperInShort #AIResearch'+(' #Shorts' if kind!='full' else ''),
            'PaperInShort/'+r['id']+'/'+kind]
     clean=lambda s:re.sub(r'[<>\x00-\x09]','',s)
@@ -139,6 +143,8 @@ def main():
         api,playlist=account()
         recover(api,playlist,state)
         if not allowed(state,int(time.time()),scheduled)[0]:return
+    from evidence import Hold
+    deferred=0
     for sid,kind in queue(items,state,legacy,now,only):
         row=state.setdefault(sid,{})
         if not preview and kind!='full':
@@ -152,23 +158,39 @@ def main():
             r=json.loads((SOURCE/'r'/(sid+'.json')).read_text())
             if r['id']!=sid:raise ValueError('Mismatched paper')
             sound=SOURCE/'a'/(sid+'-en.mp3')
-            if not sound.exists():raise ValueError('Missing recording')
-            discover(r)
-            fig=original(r)
-            example=original(r,'result')
+            if (preview or kind!='full') and not sound.exists():raise ValueError('Missing recording')
+            fig=example=None
+            if preview or kind!='full':
+                discover(r)
+                fig=original(r)
+                example=original(r,'result')
+            OUT.mkdir(exist_ok=True)
             for variant in KINDS if preview else [kind]:
                 path=OUT/(sid+'-'+variant+'.mp4')
                 render(r,sound,variant,path,fig,example)
                 details=metadata(r,variant,row.get('full','PREVIEW'),fig,example)
                 path.with_suffix('.json').write_text(json.dumps(details,indent=2))
+        except Hold as exc:
+            if preview:raise
+            row['after']=now+7*86400
+            row['review']=str(exc)[:140]
+            print('::warning::Held for source review',sid,row['review'])
+            deferred+=1
+            if only or deferred>=12:
+                save(state)
+                return
+            continue
         except Exception:
             if not preview:
                 row['after']=now+86400
                 save(state)
             raise
-        if not preview:upload(api,path,details,state,sid,kind)
+        if not preview:
+            row.pop('review',None)
+            upload(api,path,details,state,sid,kind)
         return
     if preview:raise RuntimeError('No matching paper in feed')
+    if deferred:save(state)
     print('No eligible uploads')
 
 if __name__=='__main__':main()

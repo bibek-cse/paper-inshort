@@ -51,9 +51,13 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -yqq ffmpeg
-          pip install -q cryptography httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
+          pip install -q pymupdf "edge-tts>=7.2,<8" cryptography httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
           python -m playwright install --with-deps chromium
           python paper_video/test_series.py
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=16384 nohup ollama serve >/tmp/paper-writer.log 2>&1 &
+          for n in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/version && break; sleep 2; done
       - uses: actions/checkout@v4
         if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         with:
