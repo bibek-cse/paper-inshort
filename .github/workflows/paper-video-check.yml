@@ -15,5 +15,6 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: pip install -q httpx playwright
+      - run: pip install -q httpx playwright pymupdf
       - run: python paper_video/test_series.py
+      - run: python paper_video/test_technical.py

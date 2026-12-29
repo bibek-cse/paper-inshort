@@ -51,12 +51,16 @@ def architecture(doc,r):
     for p in doc:
         for b in p.get_text('blocks'):
             cap=' '.join(b[4].split())
-            m=re.match(r'Fig(?:ure)?\.?\s*(\d+)\s*[.:|–—-]\s*(.+)',cap,re.I)
+            m=re.match(r'Fig(?:ure)?\.?\s*(\d+)(?:\s*[.:|–—-]\s*|\s+)(.+)',cap,re.I)
             if not m:continue
             lead=m[2][:205]
             if not re.search(r'architecture|overview|pipeline|framework|model structure|system design',lead,re.I):continue
             if re.search(r'comparison|prior work|existing methods|dataset|data generation|baseline architecture',lead,re.I):continue
             score=5*bool(norm(r['name']) and norm(r['name']) in norm(lead))+3*bool(re.search(r'architecture|our |proposed',lead,re.I))
+            for candidate in r.get('figs') or []:
+                hint=norm(candidate.get('c') or '')[:55]
+                if candidate.get('k')=='method' and str(candidate.get('n'))==m[1] and len(hint)>=24 and hint in norm(cap):
+                    score+=7
             if score<3:continue
             hits.append((score,p.number,int(m[1]),b[:4],cap))
     for _,idx,num,rect,cap in sorted(hits,key=lambda x:(-x[0],x[1])):
@@ -75,4 +79,18 @@ def architecture(doc,r):
     raise Hold('No verified architecture crop in original PDF')
 
 def app_context(r):
-    return {k:r[k] for k in ('t','name','abstract','lines','eqs','checks','tabs','chart','figs','slides','inshort') if r.get(k)}
+    data=Path(__file__).resolve().parents[1]/'data'
+    merged=dict(r)
+    for filename in ('feed.json','live.json','cse.json'):
+        file=data/filename
+        if not file.exists():continue
+        payload=json.loads(file.read_text())
+        items=payload.get('items',[]) if isinstance(payload,dict) else payload
+        if not isinstance(items,list):continue
+        for item in items:
+            if not isinstance(item,dict):continue
+            same_id=r.get('arxiv') and r['arxiv']==item.get('arxiv')
+            if not same_id and norm(item.get('title') or '')!=norm(r['t']):continue
+            for key in ('slides','inshort','abstract'):
+                if item.get(key) and not merged.get(key):merged[key]=item[key]
+    return {k:merged[k] for k in ('t','name','abstract','lines','eqs','checks','tabs','chart','figs','slides','inshort') if merged.get(k)}

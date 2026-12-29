@@ -1,5 +1,5 @@
 """Full explainers are sourced independently of the duration-limited Shorts."""
-import hashlib,json,os,re,subprocess,time
+import json,re,subprocess,shutil
 from pathlib import Path
 import httpx
 from evidence import Hold,architecture,document,pages,app_context,pdf_source,norm,image
@@ -22,7 +22,7 @@ def reviewed(doc,texts):
 def model(prompt,schema):
     # Run on the Actions runner. Do not pass API credentials or a user-controlled URL.
     if not getattr(model,'ready',False):
-        if not Path('/usr/local/bin/ollama').exists() and not __import__('shutil').which('ollama'):
+        if not Path('/usr/local/bin/ollama').exists() and not shutil.which('ollama'):
             raise Hold('Local research writer unavailable')
         subprocess.run(['ollama','pull','qwen2.5:3b'],check=True,timeout=600,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         model.ready=True
@@ -49,7 +49,12 @@ def validate(row,texts):
     if not 1<=row['page']<=len(texts):raise Hold('Page citation outside PDF')
     src=texts[row['page']-1]
     fragment=norm(row['evidence'])
-    if len(fragment)<18 or fragment not in norm(src):raise Hold('Evidence quotation not found')
+    if len(fragment)<18:raise Hold('Evidence quotation too short')
+    if fragment not in norm(src):
+        matches=[i for i,text in enumerate(texts) if fragment in norm(text)]
+        if len(matches)!=1:raise Hold('Evidence quotation not found')
+        row['page']=matches[0]+1
+        src=texts[matches[0]]
     if len(row['speech'].split())<22:raise Hold('Technical explanation too short')
     numbers=lambda s:set(re.findall(r'(?<![\w.])(?:\d*\.)?\d+%?',s.replace(',','')))
     if numbers(' '.join(row[k] for k in ('speech','note','title')))-numbers(src):
@@ -70,12 +75,16 @@ def generate(r,texts,fig):
         source=[(fig['page'],fig['caption'])]+[(p,s) for _,p,s in selected]
         fields={k:{'type':'string'} for k in ('title','speech','note','evidence')}
         fields['page']={'type':'integer'}
-        fields['k']={'type':'string','enum':list(set(stages))}
-        schema=dict(type='object',properties=dict(scenes=dict(type='array',minItems=len(stages),maxItems=len(stages),
-          items=dict(type='object',properties=fields,required=list(fields)))),required=['scenes'])
+        keys=[f'{i+1}_{name}' for i,name in enumerate(stages)]
+        schema=dict(type='object',properties={k:dict(type='object',properties=fields,required=list(fields)) for k in keys},required=keys)
         # All app lines and source references are available alongside relevant PDF passages.
         notes=[(l.get('k'),l.get('en'),l.get('h'),[q.get('sec') for q in l.get('q',[])]) for l in app['lines']]
-        extra={k:v for k,v in app.items() if k not in ('lines','tabs','figs')}
+        extra={k:v for k,v in app.items() if k not in ('lines','tabs','figs','eqs','checks','chart')}
+        if 'arch' in stages:extra['eqs']=app.get('eqs',[])
+        if 'result' in stages or 'ablation' in stages:
+            extra['checks']=app.get('checks',[])
+            extra['chart']=app.get('chart')
+            extra['result_rows']=[[[x.get('t') for x in row] for row in t.get('raw',[])] for t in app.get('tabs',[])]
         extra['tables']=[(t.get('lab'),t.get('cap')) for t in app.get('tabs',[])]
         extra['figures']=[(t.get('n'),t.get('c')) for t in app.get('figs',[])]
         prompt=f"""Write one connected documentary chapter about {r['t']}. Deliver these scenes in order: {stages}. Use the question from the app as a through line. In each scene, write 48-75 natural spoken words explaining one distinct mechanism or finding. Include a short slide title and a concise technical note. Explain how inputs flow through the original architecture, what the objective optimizes, how data and evaluations are configured, and what individual results mean in their respective scenes. If an experiment is absent, explain a documented boundary or open question without inventing results. Distinguish authors' evidence from interpretation. End by returning to the initial question. No greetings or repetitive introductions. Prior chapters: {[s['title'] for s in story]}.
@@ -85,8 +94,8 @@ App details: {json.dumps(extra,ensure_ascii=False)[:7000]}
 PDF passages with page numbers: {json.dumps(source,ensure_ascii=False)}"""
         for attempt in range(3):
             try:
-                batch=model(prompt,schema)['scenes']
-                if [s['k'] for s in batch]!=stages:raise Hold('Missing chapter')
+                obj=model(prompt,schema)
+                batch=[dict(obj[k],k=stage) for k,stage in zip(keys,stages)]
                 verified=[validate(s,texts) for s in batch]
                 break
             except (KeyError,ValueError,TypeError) as exc:
@@ -113,6 +122,16 @@ def prepare(r,out):
             key='page'+str(pg)
             if key not in visuals:visuals[key]=image(doc[pg-1],doc[pg-1].rect)
             scene['visual']='architecture' if scene['k']=='arch' else key
+            if scene.get('evidence') and scene['visual']==key:
+                matches=doc[pg-1].search_for(scene['evidence'])
+                if matches:
+                    import fitz
+                    region=fitz.Rect(matches[0])
+                    for match in matches[1:]:region.include_rect(match)
+                    region=fitz.Rect(region.x0-65,region.y0-85,region.x1+65,region.y1+85)&doc[pg-1].rect
+                    cut='evidence'+str(len(visuals))
+                    visuals[cut]=image(doc[pg-1],region)
+                    scene['visual']=cut
             if r['id']==FIRST:
                 if pg==4:scene['visual']='architecture'
                 if pg in (5,7,11):
