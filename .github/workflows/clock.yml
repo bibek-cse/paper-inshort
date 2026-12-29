@@ -1,0 +1,37 @@
+name: Clock
+# GitHub starts scheduled runs late or not at all. This small job looks often, and after every other job, and starts what is overdue.
+on:
+  schedule:
+    - cron: '13,33,53 * * * *'
+  workflow_run:
+    workflows: [Refresh research jobs, Refresh concepts, Find method diagrams, Architecture atlas, Voices for new papers, Full stories, Post shorts to YouTube, PaperInShot browser checks]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      due: {description: 'File of a workflow to treat as overdue, for a test', default: ''}
+permissions:
+  actions: write
+concurrency: {group: clock, cancel-in-progress: false}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start what is overdue
+        env: {GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}', DUE: '${{ inputs.due }}'}
+        run: |
+          while read -r file hours; do
+            read -r state made < <(gh api "repos/$R/actions/workflows/$file/runs?per_page=30" -q '([.workflow_runs[]|select(.status!="completed")]|length|tostring)+" "+([.workflow_runs[]|select(.conclusion!="cancelled")][0].created_at // "2026-01-01T00:00:00Z")')
+            age=$(( ($(date +%s) - $(date -d "$made" +%s)) / 60 ))
+            if [ "$state" != 0 ]; then echo "$file: runs or waits now"
+            elif [ "$file" = "$DUE" ] || [ "$age" -ge $((hours * 60)) ]; then gh api -X POST "repos/$R/actions/workflows/$file/dispatches" -f ref=main && echo "$file: started, the last one was $age minutes ago"
+            else echo "$file: not due, the last one was $age minutes ago"; fi
+          done <<'LIST'
+          reels.yml 2
+          stories.yml 3
+          youtube.yml 3
+          jobs.yml 14
+          diagrams.yml 8
+          atlas.yml 6
+          refresh-concepts.yml 12
+          LIST
