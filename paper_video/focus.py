@@ -309,16 +309,18 @@ def join(words):
 # ---------------------------------------------------------------- choosing the shot
 def values(token):
     """How a spoken number may be printed: 91.4% -> 91.4, .914, 0.914"""
-    v = re.sub(r'[^\d.]', '', token.rstrip('.,;:?!')).strip('.')
-    if not re.search(r'\d', v): return []
-    if '.' not in v and len(v) < 3 and not token.rstrip('.,;:?!').endswith('%'): return []
+    token = token.strip('()').rstrip('.,;:?!')
+    if not re.fullmatch(r'\d[\d,]*(?:\.\d+)?%?', token): return []                    # IMD2020 is a name, not a number
+    v = re.sub(r'[^\d.]', '', token)
+    if '.' not in v and len(v) < 3 and not token.endswith('%'): return []
     out = {v}
     try: f = float(v)
     except ValueError: return []
     if '%' in token or 1 < f <= 100 and '.' in v:
         places = len(v.split('.')[1]) + 2 if '.' in v else 2
         s = f'{f / 100:.{places}f}'; out |= {s, s.lstrip('0')}
-    if f < 1: out.add(v.lstrip('0'))
+    out |= {x + '0' for x in out if '.' in x}                                       # 0.53 may be printed as .530
+    if f < 1: out |= {x.lstrip('0') for x in out}
     return out
 
 
@@ -349,10 +351,11 @@ def cells(tokens, place, name):
         (r, c), label, unit = hits[0], row_label(hits[0][0]), []
         if '%' not in word and not re.search(r'[.,;:?!]$', word):
             for w, _ in tokens[n + 1:n + 5]:
+                if re.search(r'\d', w) or not unit and bare(w) in STOP: unit = []; break
                 unit.append(w.rstrip('.,;:?!'))
                 if w[-1] in '.,;:?!': break
             else: unit = []
-        text = ' '.join(t for _, t in label)[:34]
+        text = re.sub(r'(?i)^\(?ours\)?$', name, ' '.join(t for _, t in label)[:34])
         out.append(dict(at=at, box=c[0], row=r['box'], value=re.sub(r'[.,;:?!]+$', '', word), label=' · '.join(filter(None, [text, ' '.join(unit)])), label_box=union(b for b, _ in label) if label else None))
     return out
 
@@ -431,7 +434,7 @@ class Finder:
         uh = min(uh, h + 10); x0, y0 = max(fig[0] - 5, min(cx - uw / 2, fig[2] + 5 - uw)), max(fig[1] - 5, min(cy - uh / 2, fig[3] + 5 - uh))
         return dict(whole, box=[x0, y0, x0 + uw, min(fig[3] + 5, y0 + uh)])
 
-    def passage(self, tokens, pages, evidence=''):
+    def passage(self, tokens, pages, evidence='', loose=False):
         said = terms(' '.join(t for t, _ in tokens)); best = None; proof = bare(evidence)
         weight = sum(self.idf(t) for t in said) or 1
         for n in pages:
@@ -441,8 +444,10 @@ class Finder:
                 if proof and (proof in bare(s['text'])): score += .3
                 score -= .22 * self.used[n, i]
                 if best is None or score > best[0]: best = (score, n, i, s)
-        if not best or best[0] < .2: return None
-        _, n, i, s = best; self.used[n, i] += 1; sheet = self.sheet(n)
+        if not best or best[0] < .2 and not loose: return None
+        score, n, i, s = best; sheet = self.sheet(n)
+        if score < .2: col = sheet.column(s['block']); u = union(lines_for(s, said)); return dict(page=n, kind='text', box=[col[0], u[1] - 7 * sheet.body, col[1], u[3] + 7 * sheet.body], marks=[])
+        self.used[n, i] += 1
         boxes = lines_for(s, said | terms(evidence)); col = sheet.column(s['block']); u = union(boxes)
         return dict(page=n, kind='text', box=[col[0], u[1] - 3.2 * sheet.body, col[1], u[3] + 3.2 * sheet.body], marks=[dict(type='ink', boxes=[pad(b, 1.5, .4) for b in boxes])])
 
@@ -473,18 +478,37 @@ class Finder:
         if got: return got
         if k in TABLES and tables and tables[0]['page'] == page: return self.table(tokens, tables[0], first)
         if k in ('arch', 'math', 'idea', 'new') and self.fig: return self.figure(tokens, self.fig, first)
+        if not last or last['page'] != page or last['scene'] != scene['i']: return self.passage(tokens, [page], loose=True)
+
+
+def roam(shot, n):
+    """The same place for several sentences: look around inside it instead of holding still. Nothing is marked."""
+    x0, y0, x1, y1 = shot['box']; w, h = x1 - x0, y1 - y0
+    if shot['kind'] in ('figure', 'table'):
+        side = w > 1.25 * h; part = (n - 1) % 3
+        if part == 2: return shot
+        if side: box = [x0, y0, x0 + .56 * w, y1] if part == 0 else [x1 - .56 * w, y0, x1, y1]
+        else: box = [x0, y0, x1, y0 + .6 * h] if part == 0 else [x0, y1 - .6 * h, x1, y1]
+        return dict(shot, box=box)
+    return dict(shot, box=pad(shot['box'], 0, 34)) if n % 2 else shot
 
 
 def direct(doc, rows, name, fig=None):
     """rows: narrated scenes with word times. Returns one shot per spoken idea."""
-    find, shots, last = Finder(doc, name, fig), [], None
+    find, shots, last, still, home = Finder(doc, name, fig), [], None, 0, None
     for scene in rows:
         end = scene['until'] - scene.get('pause', 0)
         tokens = tidy(timed(scene['speech'], scene['text'].split(), scene['words'], end))
         parts = beats(tokens, end)
         for n, part in enumerate(parts):
             got = find.shot(scene, part, n == 0, last)
-            if not got: got = dict(last, marks=[], facts=[]) if last else find.title()
+            if not got: got = dict(home, marks=[], facts=[]) if last else find.title()
+            same = home and home['page'] == got['page'] and max(abs(a - b) for a, b in zip(home['box'], got['box'])) < 6
+            boxes = lambda s: [m['boxes'] for m in s['marks']]
+            fresh = got['marks'] and not (same and boxes(home) == boxes(got))
+            still = 0 if fresh or not same else still + 1
+            if not same or fresh: home = got
+            if still: got = roam(dict(got, marks=[]), still)
             last = dict(got, facts=got.get('facts', []), start=scene['at'] if n == 0 else part[0][1], end=parts[n + 1][0][1] if n + 1 < len(parts) else end,
                         tokens=part, act=scene['act'], k=scene['k'], title=scene['title'], note=scene.get('note', ''), scene=scene['i'])
             shots.append(last)

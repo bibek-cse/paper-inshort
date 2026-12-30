@@ -58,6 +58,20 @@ class Focus(unittest.TestCase):
         self.assertEqual(focus.cells([('80.4%', 1), ('on', 2), ('average', 3)], place, 'Unrelated'), [])
         self.assertEqual(focus.cells([('99.9%', 1)], place, 'TraceNet'), [])
 
+    def test_names_units_and_zeros(self):
+        """Faults seen on the real ForgeryGPT tables."""
+        self.assertEqual(focus.values('IMD2020,'), []); self.assertIn('.530', focus.values('0.53.')); self.assertIn('.914', focus.values('91.4%'))
+        place = focus.Sheet(self.doc[0]).places['table', '1']
+        got = focus.cells([(w, i) for i, w in enumerate('BaseNet falls from 71.2 to 0.64.'.split())], place, 'TraceNet')
+        self.assertEqual([(g['value'], g['label']) for g in got], [('71.2', 'BaseNet'), ('0.64', 'BaseNet')])
+
+    def test_camera_never_rests_long(self):
+        """Many sentences about one figure still give changing views, and nothing is marked."""
+        s = self.shots(scene('arch', 'Nothing here names a single part of it at all so far. Another remark follows without any name for a good while. A third remark goes on for a little bit longer again. The fourth remark is also quite general and rather long.'))
+        self.assertGreaterEqual(len(s), 3)
+        for a, b in zip(s, s[1:]): self.assertNotEqual((a['page'], a['box']), (b['page'], b['box']))
+        self.assertEqual([m for x in s for m in x['marks']], [])
+
     def test_spoken_forms(self):
         say = lambda t: ' '.join(w for w, _ in focus.tidy([(w, i) for i, w in enumerate(t.split())]))
         self.assertEqual(say('Forgery GPT reports a pixel A U C of ninety one point four percent.'), 'ForgeryGPT reports a pixel AUC of 91.4%.')

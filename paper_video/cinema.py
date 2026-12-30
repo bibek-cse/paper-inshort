@@ -215,7 +215,8 @@ class Film:
         """The rest of the page steps back. The passage itself keeps the paper's own white."""
         if a <= 0: return
         w, h = self.sizes[k['page'] - 1]; b = k['box']
-        if k['kind'] == 'text': lines = [x for sh in k['shots'] for m in sh['marks'] for x in m['boxes']]; b = [b[0], min(l[1] for l in lines) - 5, b[2], max(l[3] for l in lines) + 5]
+        lines = [x for sh in k['shots'] for m in sh['marks'] for x in m['boxes']]
+        if k['kind'] == 'text' and lines: b = [b[0], min(l[1] for l in lines) - 5, b[2], max(l[3] for l in lines) + 5]
         path = skia.Path(); path.addRect(rect([-60, -60, w + 60, h + 60])); path.addRoundRect(rect(b), 3, 3); path.setFillType(skia.PathFillType.kEvenOdd)
         small = self.cache.setdefault('veil', skia.Surface(W // 4, H // 4)); v = small.getCanvas(); v.clear(0); v.save(); v.scale(.25, .25); self.on_page(v, k['page'], cam)
         v.drawPath(path, paint(NIGHT, a * (.62 if k['kind'] == 'text' else .5), MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 7 / cam[2]))); v.restore()
