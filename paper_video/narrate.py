@@ -31,6 +31,7 @@ def synthesize(scenes,out):
             pos=0
             paths=[]
             for i,scene in enumerate(scenes):
+                print('Narrating chapter',i+1,'of',len(scenes),flush=True)
                 audio=root/f'{i}.mp3'
                 events=await speak(scene['speech'],audio)
                 wav=root/f'{i}.wav'

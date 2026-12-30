@@ -21,7 +21,7 @@ jobs:
           sudo apt-get install -yqq ffmpeg
           pip install -q 'edge-tts>=7.2,<8' pymupdf httpx beautifulsoup4 playwright
           python paper_video/narrate.py
-          python -m playwright install --with-deps chromium
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"; else python -m playwright install --with-deps chromium; fi
       - uses: actions/checkout@v4
         with:
           ref: reels

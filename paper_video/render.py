@@ -192,34 +192,36 @@ def render(r,sound,kind,out,fig=None,example=None):
                     f.write(f"file '{a}'\nduration {e-t:.5f}\n")
                 f.write("file '%s'\n"%items[-1][1])
         playlist('slides.txt',frames)
-        audio=[]
-        for j,l in enumerate(rows):
-            length=l['stop']-l['start']
-            audio.append(f"[0:a]atrim={l['start']}:{l['stop']},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={length-.065}:d=0.06[a{j}]")
-        audio.append(''.join(f'[a{j}]' for j in range(len(rows)))+f'concat=n={len(rows)}:v=0:a=1,apad=pad_dur=2.12,aresample=48000[a]')
         if visuals:
-            run('-i',sound,'-af','apad=pad_dur=4.8,aresample=48000',d/'audio.wav')
+            stack.close()
+            from long_encode import encode
+            encode(d,rows,sound,total,out)
         else:
+            audio=[]
+            for j,l in enumerate(rows):
+                length=l['stop']-l['start']
+                audio.append(f"[0:a]atrim={l['start']}:{l['stop']},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={length-.065}:d=0.06[a{j}]")
+            audio.append(''.join(f'[a{j}]' for j in range(len(rows)))+f'concat=n={len(rows)}:v=0:a=1,apad=pad_dur=2.12,aresample=48000[a]')
             run('-i',sound,'-filter_complex',';'.join(audio),'-map','[a]',d/'audio.wav')
-        page.set_viewport_size(dict(width=w,height=300 if vertical else 160))
-        page.evaluate('captions()')
-        page.screenshot(path=str(d/'blank.png'),omit_background=True)
-        caps=[(0,'blank.png')]
-        for row in rows:
-            for j,word in enumerate(row['words']):
-                t=word-row['start']+row['at']-.04
-                if t<=caps[-1][0] or t>=row['until']:continue
-                page.evaluate('o=>caption(o)',dict(words=row['text'].split(),j=j,tone=TONE.get(row['k'],'#a9b6ff')))
-                fn='c%d.png'%len(caps)
-                page.screenshot(path=str(d/fn),omit_background=True)
-                caps.append((t,fn))
-        caps.append((total-tail,'blank.png'))
-        playlist('words.txt',caps)
-        streams=[]
-        for path in ('slides.txt','words.txt'):
-            streams.extend(['-threads',1,'-f','concat','-safe',0,'-i',d/path])
-        filters=f"[0:v]fps=24,format=yuv420p[v];[1:v]fps=24,format=yuva420p[c];[v][c]overlay=0:{1210 if vertical else 846}[base];color=0xff966e:s={w}x8:r=24[bar];[base][bar]overlay=x='-W+W*t/{total}':y=H-8:shortest=1[out]"
-        run(*streams,'-i',d/'audio.wav','-filter_complex_threads',2,'-filter_complex',filters,'-map','[out]','-map','2:a','-t',total,'-threads',4,'-c:v','libx264','-preset','veryfast','-crf',17,'-c:a','aac','-b:a','160k','-movflags','+faststart',out)
+            page.set_viewport_size(dict(width=w,height=300 if vertical else 160))
+            page.evaluate('captions()')
+            page.screenshot(path=str(d/'blank.png'),omit_background=True)
+            caps=[(0,'blank.png')]
+            for row in rows:
+                for j,word in enumerate(row['words']):
+                    t=word-row['start']+row['at']-.04
+                    if t<=caps[-1][0] or t>=row['until']:continue
+                    page.evaluate('o=>caption(o)',dict(words=row['text'].split(),j=j,tone=TONE.get(row['k'],'#a9b6ff')))
+                    fn='c%d.png'%len(caps)
+                    page.screenshot(path=str(d/fn),omit_background=True)
+                    caps.append((t,fn))
+            caps.append((total-tail,'blank.png'))
+            playlist('words.txt',caps)
+            streams=[]
+            for path in ('slides.txt','words.txt'):
+                streams.extend(['-threads',1,'-f','concat','-safe',0,'-i',d/path])
+            filters=f"[0:v]fps=24,format=yuv420p[v];[1:v]fps=24,format=yuva420p[c];[v][c]overlay=0:{1210 if vertical else 846}[base];color=0xff966e:s={w}x8:r=24[bar];[base][bar]overlay=x='-W+W*t/{total}':y=H-8:shortest=1[out]"
+            run(*streams,'-i',d/'audio.wav','-filter_complex_threads',2,'-filter_complex',filters,'-map','[out]','-map','2:a','-t',total,'-threads',4,'-c:v','libx264','-preset','veryfast','-crf',17,'-c:a','aac','-b:a','160k','-movflags','+faststart',out)
         streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(out)]))['streams']
         if len(streams)!=2 or (streams[0]['width'],streams[0]['height'])!=(w,h) or streams[1]['codec_type']!='audio' or any(abs(float(x['duration'])-total)>.15 for x in streams):
             raise ValueError('Invalid export')

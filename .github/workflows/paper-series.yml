@@ -52,7 +52,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -yqq ffmpeg
           pip install -q pymupdf "edge-tts>=7.2,<8" cryptography httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
-          python -m playwright install --with-deps chromium
+          if command -v google-chrome >/dev/null; then echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"; else python -m playwright install --with-deps chromium; fi
           python paper_video/test_series.py
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama || true
