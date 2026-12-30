@@ -10,6 +10,7 @@ STATE=Path('yt-state')
 LOG=STATE/'paper-videos.json'
 OUT=Path('films')
 BASE='https://www.youtube.com/watch?v='
+MUSIC='Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/'
 
 def save(state):
     LOG.write_text(json.dumps(state,indent=2,sort_keys=True)+'\n')
@@ -88,7 +89,7 @@ def metadata(r,kind,full,fig,example=None):
     if r.get("technical") or fig or example or r['id']==FIRST:text.append('https://creativecommons.org/licenses/by/4.0/' if r.get('lic')=='CC BY 4.0' else 'https://creativecommons.org/publicdomain/zero/1.0/')
     text+=['Explore the app https://bibek-cse.github.io/paper-inshort/',
            'Subscribe https://www.youtube.com/@PaperInShort?sub_confirmation=1',
-           'Narrated by Emma (synthetic voice) · PaperInShort' if kind=='full' else 'Edited PaperInShort narration. Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
+           'Narrated by Emma (synthetic voice) · PaperInShort'+('. '+MUSIC if (r.get('technical') or {}).get('music') else '') if kind=='full' else 'Edited PaperInShort narration. '+MUSIC,
            '#PaperInShort #AIResearch'+(' #Shorts' if kind!='full' else ''),
            'PaperInShort/'+r['id']+'/'+kind]
     clean=lambda s:re.sub(r'[<>\x00-\x09]','',s)

@@ -2,13 +2,25 @@
 
 The scheduled job uses the English recordings and timestamps on the reels branch. It chooses one missing format per slot and starts with ForgeryGPT. After ForgeryGPT, unfinished sets have priority. For new sets the queue alternates oldest and newest eligible feed entries, advancing only on a recorded full upload. A new paper normally gets a landscape explainer, a vertical educational Short, then a vertical teaser. The Shorts wait for the full video to finish processing and become public. Existing recorded Shorts count as the educational upload. Entries previously held or removed are skipped to avoid reposting them.
 
-Full videos use the app research record, the original PDF, and a separate Emma narration. Their length follows the technical script. The two Shorts retain the original timed app narration and target 52 and 32 seconds. Only the Shorts trim the original recording. The standalone single Short job remains manual.
+Full videos use the app research record, the original PDF, and a separate Emma narration. They are edited as a documentary, see below. Their length follows the technical script. The two Shorts retain the original timed app narration and target 52 and 32 seconds. Only the Shorts trim the original recording. The standalone single Short job remains manual.
 
 ## Technical walkthrough
 
 Before publishing, the queue checks that the saved story matches the rendered paper, Emma voice, required chapters and original architecture scene. The full cut verifies the arXiv title, figure reuse status and a captioned architecture region before rendering. Its script covers the problem and gap, method, original figure, training objective, experimental evidence, ablations, limits and conclusion. For ForgeryGPT the reviewed script is tied to version 4 and the corresponding tables. Other papers use a local Qwen writer on the runner. It receives the app lines, supporting data, and ranked PDF passages. The workflow checks supporting fragments and numeric literals against cited pages. This is not semantic peer review. Inspect the preview for technical correctness.
 
 Missing source material, unsupported licenses or figures, and rejected evidence are deferred for seven days in the queue's review field. A deferred paper does not publish a substitute diagram. Missing narration or rendering errors fail the run and defer the affected paper for a day. Strict requirements can reduce the number of eligible papers. Preview artifacts include the narrated script, chapter times and evidence. The technical verification workflow renders ForgeryGPT without YouTube access.
+
+## Documentary edit
+
+The full video is one moving camera over the original PDF pages, which lie side by side on a dark desk.
+
+- `focus.py` splits the narration into spoken ideas and finds the printed place for each one: a passage, a table row and cell, an equation, or a labelled part of the architecture figure. Labels inside picture figures are read with Tesseract. A number is ringed only when exactly one printed cell fits. Otherwise the camera shows the wider passage, table or figure and marks nothing.
+- `cinema.py` draws the film with Skia at 1080p and 30 frames a second: flights between pages, a marker on the words, a pen ring on the numbers, and the explanation beside the page word by word. The film is cut into pieces that are drawn in parallel.
+- `score.py` puts Sneaky Snitch far under the voice. If the music file is missing, the film has narration only and the description leaves out the credit.
+- A new act gets a title card in a 1.7 second pause. A subject that returns later does not reopen an old act.
+- `*.story.json` lists every shot with its page, box and marked numbers, so the edit can be checked without watching it.
+
+The two Shorts keep their own vertical design in `scene.html`.
 
 ## Controls
 

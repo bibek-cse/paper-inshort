@@ -24,12 +24,13 @@ jobs:
   series:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
       ONLY: ${{ inputs.only || '' }}
       YT_PER_DAY: ${{ vars.YT_PER_DAY }}
       YT_SERIES_PAUSED: ${{ vars.YT_SERIES_PAUSED }}
+      MUSIC_DIR: nis/assets/music
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -50,10 +51,11 @@ jobs:
         if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq ffmpeg
-          pip install -q pymupdf "edge-tts>=7.2,<8" cryptography httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
+          sudo apt-get install -yqq ffmpeg tesseract-ocr fonts-dejavu-core libegl1 libgl1
+          pip install -q pymupdf skia-python fonttools brotli "edge-tts>=7.2,<8" cryptography httpx numpy beautifulsoup4 lxml google-api-python-client google-auth playwright
           if command -v google-chrome >/dev/null; then echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"; else python -m playwright install --with-deps chromium; fi
           python paper_video/test_series.py
+          python paper_video/test_documentary.py
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama || true
           OLLAMA_CONTEXT_LENGTH=16384 nohup ollama serve >/tmp/paper-writer.log 2>&1 &
@@ -64,6 +66,14 @@ jobs:
           ref: reels
           path: reels-out
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
+        continue-on-error: true
+        with:
+          repository: bibek-cse/NewsInShorts
+          path: nis
+          persist-credentials: false
+          sparse-checkout: assets/music
       - uses: actions/checkout@v4
         if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
         with:

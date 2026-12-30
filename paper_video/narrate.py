@@ -35,7 +35,7 @@ def synthesize(scenes,out):
                 audio=root/f'{i}.mp3'
                 events=await speak(scene['speech'],audio)
                 wav=root/f'{i}.wav'
-                subprocess.run(['ffmpeg','-v','error','-i',str(audio),'-af','apad=pad_dur=0.42','-ar','24000','-ac','1',str(wav)],check=True)
+                subprocess.run(['ffmpeg','-v','error','-i',str(audio),'-af',f"apad=pad_dur={scene.get('pause',0.42)}",'-ar','24000','-ac','1',str(wav)],check=True)
                 import wave
                 with wave.open(str(wav),'rb') as fp:
                     length=fp.getnframes()/fp.getframerate()

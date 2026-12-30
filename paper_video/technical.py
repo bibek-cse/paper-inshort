@@ -2,8 +2,12 @@
 import json,re,subprocess,shutil
 from pathlib import Path
 import httpx
-from evidence import Hold,architecture,document,pages,app_context,pdf_source,norm,image
+from evidence import Hold,architecture,document,pages,app_context,pdf_source,norm
 from narrate import synthesize,VOICE
+from focus import Sheet,acts,direct,equation
+from score import score
+
+TAIL=6.0  # closing card
 
 HERE=Path(__file__).parent
 FIRST='p-2410-10238'
@@ -113,57 +117,55 @@ def build(r,doc):
     if sum(len(x['speech'].split()) for x in scenes)<650:raise Hold('Insufficient technical detail')
     return scenes,fig
 
+def regions(doc,scenes,fig):
+    """Places checked by hand for the reviewed ForgeryGPT script, version 4. focus.py finds the exact part inside them."""
+    boxes={'Table I ':(43,40,569,228),'Table II ':(43,40,569,211),'Table III ':(43,212,569,331),
+           'Table IV ':(43,332,569,433),'Table VI ':(306,212,569,375)}
+    for scene in scenes:
+        pg,note=scene['page'],scene['note']
+        def at(kind,box):scene['region']=dict(page=pg,kind=kind,box=list(box))
+        if pg==4:scene['region']=fig
+        elif note.startswith('Five participants'):at('figure',(45,40,304,189))
+        elif note.startswith('Equation 8'):at('equation',(308,310,569,430))
+        elif pg==5 and scene['k']=='math':
+            box=equation(Sheet(doc[4]),'3')
+            if box:at('equation',box)
+        elif pg in (5,7,11):at('figure',{5:(36,40,575,305),7:(36,40,575,327),11:(45,269,304,432)}[pg])
+        for prefix,area in boxes.items():
+            if note.startswith(prefix):
+                if norm(prefix) not in norm(doc[pg-1].get_textbox(area)):raise Hold('Expected table missing from crop')
+                at('table',area)
+
 def prepare(r,out):
+    """Script, Emma narration and the shot list for the documentary edit."""
+    from cinema import edit
     with document(r) as doc:
         scenes,fig=build(r,doc)
-        visuals={'architecture':fig['src']}
+        tight=Sheet(doc[fig['page']-1]).places.get(('figure',str(fig['number'])))
+        if tight:fig['box']=tight['box']
+        if r['id']==FIRST:regions(doc,scenes,fig)
         for scene in scenes:
-            pg=scene['page']
-            key='page'+str(pg)
-            if key not in visuals:visuals[key]=image(doc[pg-1],doc[pg-1].rect)
-            scene['visual']='architecture' if scene['k']=='arch' else key
-            if scene.get('evidence') and scene['visual']==key:
-                matches=doc[pg-1].search_for(scene['evidence'])
-                if matches:
-                    import fitz
-                    region=fitz.Rect(matches[0])
-                    for match in matches[1:]:region.include_rect(match)
-                    region=fitz.Rect(region.x0-65,region.y0-85,region.x1+65,region.y1+85)&doc[pg-1].rect
-                    cut='evidence'+str(len(visuals))
-                    visuals[cut]=image(doc[pg-1],region)
-                    scene['visual']=cut
-            if r['id']==FIRST:
-                if pg==4:scene['visual']='architecture'
-                if pg in (5,7,11):
-                    name='detail'+str(pg)
-                    area={5:(36,40,575,305),7:(36,40,575,327),11:(45,269,304,432)}[pg]
-                    visuals[name]=image(doc[pg-1],area)
-                    scene['visual']=name
-                if scene['note'].startswith('Five participants'):
-                    visuals['detail-human']=image(doc[9],(45,40,304,189))
-                    scene['visual']='detail-human'
-                if scene['note'].startswith('Table') or scene['note'].startswith('Equation 8'):
-                    boxes={'Table I ': (43,40,569,228),'Table II ': (43,40,569,211),'Table III ': (43,212,569,331),
-                           'Table IV ': (43,332,569,433),'Table VI ': (306,212,569,375),'Equation 8': (308,310,569,430)}
-                    for prefix,area in boxes.items():
-                        if scene['note'].startswith(prefix):
-                            source=doc[pg-1].get_textbox(area)
-                            if norm(prefix) not in norm(source) and prefix!='Equation 8':
-                                raise Hold('Expected table missing from crop')
-                            scene['visual']=prefix
-                            visuals[prefix]=image(doc[pg-1],area)
-        for scene in scenes:
+            scene['visual']='architecture' if scene['k']=='arch' and scene.get('region',fig) is fig else 'page'+str(scene['page'])
             if scene['visual']=='architecture':scene['figure_page']=fig['page']
-    track=out.with_suffix('.wav')
-    rows=synthesize(scenes,track)
-    if rows[-1]['until']<180:raise Hold('Incomplete long-form audio')
+        track=out.with_suffix('.voice.wav')
+        rows=synthesize(acts(scenes),track)
+        if rows[-1]['until']<180:raise Hold('Incomplete long-form audio')
+        total=rows[-1]['until']+TAIL
+        shots=direct(doc,rows,r['name'],fig)
+        source=out.with_suffix('.source.pdf')
+        doc.save(source)
+        plan=edit(rows,shots,r['name'],[(p.rect.width,p.rect.height) for p in doc],source,total)
+    sound=out.with_suffix('.wav')
+    music=score(track,total,sound)
+    track.unlink()
     chapters=[]
     for row in rows:
         if not chapters or int(row['at'])-chapters[-1][0]>=12:
             chapters.append((int(row['at']),row['title']))
     if rows[-1]['until']-chapters[-1][0]<10:chapters.pop()
-    r['technical']=dict(pdf=pdf_source(r),voice=VOICE,figure=fig['number'],page=fig['page'],
+    r['technical']=dict(pdf=pdf_source(r),voice=VOICE,figure=fig['number'],page=fig['page'],music=music,
         chapters='\n'.join(f'{t//60:02d}:{t%60:02d} {title}' for t,title in chapters))
-    out.with_suffix('.story.json').write_text(json.dumps(dict(**r['technical'],scenes=scenes,
-        app_fields=list(app_context(r))),indent=2,ensure_ascii=False))
-    return rows,track,visuals
+    cuts=[{k:s.get(k) for k in ('start','end','act','kind','page','box','facts')}|{'marks':len(s['marks'])} for s in shots]
+    out.with_suffix('.story.json').write_text(json.dumps(dict(**r['technical'],scenes=[{k:v for k,v in s.items() if k!='region'} for s in scenes],
+        shots=cuts,app_fields=list(app_context(r))),indent=2,ensure_ascii=False))
+    return plan,sound

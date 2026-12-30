@@ -9,7 +9,7 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,8 +18,8 @@ jobs:
         with: {python-version: '3.12'}
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq ffmpeg
-          pip install -q 'edge-tts>=7.2,<8' pymupdf httpx beautifulsoup4 playwright
+          sudo apt-get install -yqq ffmpeg tesseract-ocr fonts-dejavu-core libegl1 libgl1
+          pip install -q 'edge-tts>=7.2,<8' pymupdf skia-python numpy fonttools brotli httpx beautifulsoup4 playwright
           python paper_video/narrate.py
           if command -v google-chrome >/dev/null; then echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"; else python -m playwright install --with-deps chromium; fi
       - uses: actions/checkout@v4
@@ -30,7 +30,16 @@ jobs:
           sparse-checkout: |
             r/p-2410-10238.json
           sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: bibek-cse/NewsInShorts
+          path: nis
+          persist-credentials: false
+          sparse-checkout: assets/music
       - name: Render complete technical video without posting
+        env:
+          MUSIC_DIR: nis/assets/music
         run: |
           PYTHONPATH=paper_video python -u - <<'PY'
           import json
@@ -38,7 +47,7 @@ jobs:
           from render import render
           r=json.loads(Path('reels-out/r/p-2410-10238.json').read_text())
           duration=render(r,None,'full','films/ForgeryGPT-Technical.mp4')
-          assert duration>300 and r['technical']['figure']==2
+          assert duration>300 and r['technical']['music'] and r['technical']['figure']==2
           print('Verified',r['technical']['voice'],r['technical']['page'])
           PY
       - uses: actions/upload-artifact@v4

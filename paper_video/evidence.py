@@ -1,5 +1,5 @@
 """Verify the PDF and locate its original method figure, including vector graphics."""
-import base64, re, json
+import re, json
 from pathlib import Path
 import fitz, httpx
 
@@ -42,10 +42,6 @@ def pages(doc):
         result.append(' '.join(text.split()))
     return result
 
-def image(p,box):
-    pix=p.get_pixmap(matrix=fitz.Matrix(3,3),clip=box,alpha=False)
-    return 'data:image/png;base64,'+base64.b64encode(pix.tobytes('png')).decode()
-
 def architecture(doc,r):
     hits=[]
     for p in doc:
@@ -75,7 +71,7 @@ def architecture(doc,r):
         ink.extend(d['rect'] for d in p.get_drawings())
         if region.height<78 or not any(region.intersects(z) and z.width>15 and z.height>10 for z in ink):continue
         if region.height>p.rect.height*.77:continue
-        return dict(src=image(p,region),page=idx+1,number=num,caption=cap)
+        return dict(kind='figure',box=list(region),page=idx+1,number=num,caption=cap)
     raise Hold('No verified architecture crop in original PDF')
 
 def app_context(r):

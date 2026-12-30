@@ -110,37 +110,6 @@ async function scene({line:l,label,mode}){
  await Promise.all([...document.images].map(im=>im.decode()))
  for(let n=0;n<6&&$('main').scrollHeight>$('main').clientHeight+12;n++){$('main').style.zoom=String(.96-.035*n)}
 }
-function resetTechnical(){
- $('section small').style.display='';$('main').style.cssText='';$('section').style.cssText='';$('article').style.cssText=''
- $('header small').textContent='Paper explained'
-}
-async function technical({line:l,label}){
- resetTechnical()
- const a=$('article'),title=$('h1'),sub=$('p'),arch=l.visual==='architecture'
- a.replaceChildren();title.style.cssText='';sub.style.cssText=''
- $('header small').textContent=label
- $('section small').textContent=o.name.slice(0,45)
- $('footer span').textContent=o.source+'   /   PDF p. '+l.page+(arch?'   ·   Original architecture, p. '+l.figure_page:'')
- title.textContent=l.title
- sub.textContent=l.note
- const im=new Image()
- im.src=window.visuals[l.visual];await im.decode()
- if(arch||l.visual.startsWith('Table')||l.visual.startsWith('detail')){
-    $('main').style.cssText='top:11%;height:66%;display:flex;flex-direction:column;justify-content:center;gap:14px'
-    $('section').style.cssText='width:100%;display:flex;align-items:center;justify-content:space-between;gap:40px'
-    $('section small').style.display='none'
-    title.style.cssText='font-size:44px;margin:0;max-width:56%'
-    sub.style.cssText='font-size:28px;max-width:43%;text-align:right;color:#73e8d6'
-    a.style.width='100%';im.style.maxHeight='575px'
-    fit(title,100);fit(sub,100)
- }else{
-    $('section small').style.display=''
-    $('section').style.width='56%';a.style.width='38%'
-    im.style.maxHeight='636px'
-    fit(title,310);fit(sub,210)
- }
- a.append(im)
-}
 function captions(){document.body.style.background='transparent';document.body.innerHTML='<div id="cap"></div>'}
 function caption({words,j,tone}){
  let a=0,z
