@@ -12,6 +12,19 @@ class Series(unittest.TestCase):
         self.assertEqual(self.stage({'full':'f'}),(FIRST,'education'))
         self.assertEqual(self.stage({'full':'f','education':'s'}),(FIRST,'teaser'))
         self.assertEqual(self.stage(dict.fromkeys(KINDS,'v')),('second','full'))
+    def test_backlog_rotation(self):
+        feed=[dict(id=str(i),kind='paper',added=i) for i in range(1,6)]
+        done=dict.fromkeys(KINDS,'v')
+        state={FIRST:done}
+        def pick():return next(queue(feed,state,{},100))
+        self.assertEqual(pick(),('1','full'))
+        state['1']={'full':'f'}
+        self.assertEqual(pick(),('1','education'))
+        state['1']=done
+        self.assertEqual(pick(),('5','full'))
+        state['5']=done
+        state['2']={'after':200}
+        self.assertEqual(pick(),('3','full'))
     def test_holds(self):
         for row in ({'after':200},{'pending':'full'}):
             self.assertEqual(self.stage(row),('second','full'))

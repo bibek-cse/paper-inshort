@@ -13,6 +13,25 @@ class SourceTests(unittest.TestCase):
         self.assertRaises(Hold,validate,dict(row,note='90.5%'),texts)
         self.assertRaises(Hold,validate,dict(row,evidence='A completely invented quotation.'),texts)
         self.assertRaises(Hold,validate,dict(row,page=2),texts)
+    def test_publish_gate(self):
+        import tempfile,json
+        from pathlib import Path
+        from technical import VOICE
+        from publish import verify_full
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'demo.mp4'
+            r={'arxiv':'2601.12345'}
+            details=dict(voice=VOICE,pdf=pdf_source(r),figure=2,page=4,chapters='00:00 Start')
+            r['technical']=details
+            scenes=[dict(k=k,visual='architecture' if k=='arch' else 'page1',figure_page=4) for k in SECTIONS]
+            manifest=path.with_suffix('.story.json')
+            self.assertRaises(Hold,verify_full,r,path,600)
+            manifest.write_text(json.dumps(dict(**details,scenes=scenes)))
+            verify_full(r,path,600)
+            self.assertRaises(Hold,verify_full,r,path,110)
+            manifest.write_text(json.dumps(dict(**details,scenes=[x for x in scenes if x['k']!='arch'])))
+            self.assertRaises(Hold,verify_full,r,path,600)
+            self.assertRaises(Hold,verify_full,dict(r,arxiv='2601.98765'),path,600)
     def test_reference_story(self):
         rows=[s.split('|') for s in (HERE/'forgerygpt.tsv').read_text().splitlines()]
         self.assertTrue(set(SECTIONS)<={x[0] for x in rows})

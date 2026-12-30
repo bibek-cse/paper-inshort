@@ -21,9 +21,16 @@ def save(state):
 def queue(items,state,legacy,now,only=''):
     seen=set()
     prior=set(legacy.get('posts',{}))|set(legacy.get('held',{}).values())
+    # Count committed full uploads only. Retries and quota pauses cannot
+    # accidentally advance the rotation. After the pilot, take the oldest first.
+    completed=sum(bool(v.get('full')) for v in state.values() if isinstance(v,dict))
+    oldest=completed%2==1
     def order(item):
         sid=item['id']
-        return (not bool(state.get(sid,{}).get('full')),sid!=FIRST,-int(item.get('added') or 0),sid)
+        row=state.get(sid,{})
+        added=int(item.get('added') or 0)
+        partial=bool(row.get('full'))
+        return (not partial, sid!=FIRST, added if partial or oldest else -added,sid)
     for x in sorted(items,key=order):
         sid=x['id']
         if not re.fullmatch(r'[a-zA-Z0-9_-]+',sid) or x.get('kind')!='paper' or sid in seen:continue
@@ -37,6 +44,27 @@ def queue(items,state,legacy,now,only=''):
             if not row.get(kind):
                 yield sid,kind
                 break
+
+def verify_full(r,path,duration):
+    """Never publish an app-only cut or an unrelated paper as the full video."""
+    from technical import SECTIONS,VOICE
+    from evidence import Hold,pdf_source
+    story=path.with_suffix('.story.json')
+    if not story.is_file() or duration<180:
+        raise Hold('Missing technical video or story')
+    doc=json.loads(story.read_text())
+    meta=r.get('technical',{})
+    if not meta or any(doc.get(k)!=meta.get(k) for k in ('pdf','voice','figure','page','chapters')):
+        raise Hold('Story does not match current render')
+    if doc.get('pdf')!=pdf_source(r) or doc.get('voice')!=VOICE or not doc.get('chapters'):
+        raise Hold('Check source, narration and chapters')
+    scenes=doc.get('scenes',[])
+    if not set(SECTIONS).issubset({x.get('k') for x in scenes}):
+        raise Hold('Missing technical chapter')
+    if not doc.get('figure') or not doc.get('page') or not any(
+        s.get('k')=='arch' and s.get('visual')=='architecture'
+        and s.get('figure_page')==doc['page'] for s in scenes):
+        raise Hold('Missing original architecture scene')
 
 def metadata(r,kind,full,fig,example=None):
     name=r['name'].strip()
@@ -151,8 +179,7 @@ def main():
             remote=api.videos().list(part='status,snippet',id=row['full']).execute()['items']
             if not remote or remote[0]['snippet']['channelId']!=CHANNEL or remote[0]['status']['privacyStatus']!='public' or remote[0]['status']['uploadStatus']!='processed':
                 print('Waiting for public explainer',sid)
-                if remote and remote[0]['status']['uploadStatus']=='uploaded':
-                    return
+                # A processing video must not block another eligible set.
                 continue
         try:
             r=json.loads((SOURCE/'r'/(sid+'.json')).read_text())
@@ -167,7 +194,9 @@ def main():
             OUT.mkdir(exist_ok=True)
             for variant in KINDS if preview else [kind]:
                 path=OUT/(sid+'-'+variant+'.mp4')
-                render(r,sound,variant,path,fig,example)
+                duration=render(r,sound,variant,path,fig,example)
+                if variant=='full':
+                    verify_full(r,path,duration)
                 details=metadata(r,variant,row.get('full','PREVIEW'),fig,example)
                 path.with_suffix('.json').write_text(json.dumps(details,indent=2))
         except Hold as exc:
