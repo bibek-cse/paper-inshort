@@ -153,6 +153,9 @@ def documentary(r,out):
     from technical import prepare
     from cinema import shoot
     film,sound=prepare(r,out)
+    for s in film['shots']:
+        if s['kind']=='card':print(f"--- {s['act'] or 'closing card'}");continue
+        print(f"{s['start']:6.1f}s p{s['page']:<2} {s['kind']:8} {[round(v) for v in s['box']]} marks {[m['type'] for m in s['marks']]} {[(f['value'],f['label']) for f in s['facts']]} | {' '.join(w for w,_ in s['tokens'])[:90]}",flush=True)
     try:shoot(film,sound,out)
     finally:
         sound.unlink(missing_ok=True)
