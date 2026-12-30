@@ -14,6 +14,35 @@ class Series(unittest.TestCase):
         state[FIRST]["thumbnail"]="aZ15LydDcaI"
         state["new"]["cover_after"]=10**11
         self.assertEqual(list(pending(state)),[])
+    def test_thumbnail_cannot_insert_or_change_another_channel(self):
+        from unittest.mock import MagicMock,patch
+        from tempfile import TemporaryDirectory
+        import thumbnails
+        api=MagicMock()
+        state={FIRST:dict(full='verified',cover_pending=True)}
+        lookup=api.videos.return_value.list.return_value.execute
+        remote=dict(id='verified',snippet=dict(channelId='wrong'))
+        lookup.return_value={'items':[remote]}
+        send=api.thumbnails.return_value.set.return_value.execute
+        denied=Exception()
+        denied.resp=MagicMock(status=403)
+        denied.content=b'{"error":{"errors":[{"reason":"forbidden"}]}}'
+        send.side_effect=[denied,{'items':[{}]}]
+        with TemporaryDirectory() as directory,patch('builtins.print'),patch.object(thumbnails,'save'),patch.dict(sys.modules,{'googleapiclient.http':MagicMock()}):
+            path=Path(directory)/'test.jpg'
+            path.write_bytes(bytes.fromhex('ffd8')+bytes(2048))
+            self.assertFalse(thumbnails.attach(api,state,FIRST,path))
+            api.thumbnails.assert_not_called()
+            remote['snippet']['channelId']=thumbnails.CHANNEL
+            self.assertFalse(thumbnails.attach(api,state,FIRST,path))
+            self.assertEqual(state[FIRST]['cover_error'],'403 forbidden')
+            self.assertEqual(list(thumbnails.pending(state)),[])
+            self.assertEqual(list(thumbnails.pending(state,manual=True)),[FIRST])
+            self.assertTrue(thumbnails.attach(api,state,FIRST,path))
+            self.assertEqual(state[FIRST],dict(full='verified',thumbnail='verified'))
+            self.assertEqual(list(thumbnails.pending(state,manual=True)),[])
+            api.videos.return_value.insert.assert_not_called()
+
     def test_order(self):
         self.assertEqual(self.stage({}),(FIRST,'full'))
         self.assertEqual(self.stage({'full':'f'}),(FIRST,'education'))
