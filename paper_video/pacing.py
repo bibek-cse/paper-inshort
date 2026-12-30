@@ -5,7 +5,7 @@ import json, os, time
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DAY = 86400
-MINIMUM, MAXIMUM = 2, 2   # paper sets a day, three videos each: 6 public uploads. Raise MAXIMUM to let good days grow.
+MINIMUM, MAXIMUM = 1, 1   # paper sets a day, three videos each: 3 public uploads. Raise MAXIMUM to let good days grow.
 
 def paced():
     """Runs of the timetable and of Clock spread the uploads over the day. A run started by hand does not wait for its hour."""

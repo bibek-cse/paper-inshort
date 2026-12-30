@@ -148,7 +148,7 @@ class Series(unittest.TestCase):
             self.assertNotIn('full',state[FIRST])
 
 class Pacing(unittest.TestCase):
-    def test_six_a_day_spread_out(self):
+    def test_three_a_day_spread_out(self):
         from pacing import allowed,record,DAY,IST
         from datetime import datetime
         from unittest.mock import patch
@@ -162,15 +162,15 @@ class Pacing(unittest.TestCase):
                     if allowed(state,now)[0]:
                         record(state,str(day)+str(len(hours)//3),KINDS[len(hours)%3],now)
                         hours.append(hour)
-                self.assertEqual(hours,[0,4,8,12,16,20])
+                self.assertEqual(hours,[0,8,16])
                 self.assertFalse(allowed(state,now,False)[0])
     def test_old_target_shrinks_today(self):
         from pacing import allowed,daily,IST
         from datetime import datetime
         now=int(datetime(2027,1,1,22,0,tzinfo=IST).timestamp())
-        state={'daily':dict(date='2027-01-01',target=4,finished=[],uploads=6)}
+        state={'daily':dict(date='2027-01-01',target=4,finished=[],uploads=3)}
         self.assertFalse(allowed(state,now)[0])
-        self.assertEqual(daily(state,now)['target'],2)
+        self.assertEqual(daily(state,now)['target'],1)
     def test_clock_is_paced(self):
         from pacing import paced
         from unittest.mock import patch
@@ -183,7 +183,7 @@ class Pacing(unittest.TestCase):
         d.update(limited=True)
         state['cooldown']=100100
         self.assertFalse(allowed(state,100010)[0])
-        self.assertEqual(daily(state,100000+DAY)['target'],2)
+        self.assertEqual(daily(state,100000+DAY)['target'],1)
     def test_pause_and_rolling(self):
         from pacing import allowed
         from unittest.mock import patch
@@ -197,7 +197,7 @@ class Pacing(unittest.TestCase):
         record(state,'paper','full',100000)
         record(state,'paper','education',100001)
         self.assertFalse(state['daily']['finished'])
-        self.assertEqual(daily(state,100000+DAY)['target'],2)
+        self.assertEqual(daily(state,100000+DAY)['target'],1)
 
 if __name__=='__main__':unittest.main()
 
