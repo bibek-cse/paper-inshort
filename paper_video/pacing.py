@@ -5,12 +5,17 @@ import json, os, time
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DAY = 86400
-MINIMUM, MAXIMUM = 4, 7
+MINIMUM, MAXIMUM = 2, 2   # paper sets a day, three videos each: 6 public uploads. Raise MAXIMUM to let good days grow.
+
+def paced():
+    """Runs of the timetable and of Clock spread the uploads over the day. A run started by hand does not wait for its hour."""
+    return os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch' or os.getenv('PACED') == 'true'
 
 def daily(state, now):
     today = datetime.fromtimestamp(now, IST).date()
     prev = state.get('daily', {})
     if prev.get('date') == today.isoformat():
+        prev['target'] = min(MAXIMUM, prev['target'])
         return prev
     target = MINIMUM
     if prev.get('date') == (today - timedelta(days=1)).isoformat():
@@ -20,7 +25,7 @@ def daily(state, now):
         elif len(prev['finished']) >= target:
             target = min(MAXIMUM, target+1)
         else:
-            target = max(MINIMUM, target-1)
+            target = min(MAXIMUM, max(MINIMUM, target-1))
     state['daily'] = dict(date=today.isoformat(),target=target,finished=[],uploads=0)
     return state['daily']
 
@@ -65,7 +70,7 @@ def report(state,now,scheduled=True):
 if __name__ == '__main__':
     file = Path('yt-state/paper-videos.json')
     state = json.loads(file.read_text()) if file.exists() else {}
-    ready = report(state, int(time.time()), os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch')
+    ready = report(state, int(time.time()), paced())
     if os.getenv('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:
             print('ready='+str(ready).lower(),file=f)

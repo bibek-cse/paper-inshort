@@ -28,7 +28,9 @@ Open Actions → PaperInShort · three videos per paper → Run workflow on main
 
 ## Daily targets
 
-Days follow Asia/Kolkata. The queue starts with 4 paper sets (12 uploads). A day that meets its target raises the next target by one set, up to 7 sets (21 uploads). A missed target reduces it by one, with a floor of 4. A quota response resets the next target to 4. A completed set is counted when its teaser is uploaded after the full video and educational Short. Incomplete sets are prioritized. A previous educational Short can satisfy that part of a set. A rolling ceiling of 21 series uploads applies across midnight. Only the first three full videos per rolling day request subscriber notifications. YouTube controls actual delivery, eligibility and account limits.
+Days follow Asia/Kolkata. The series posts at most 2 paper sets (6 public uploads) a day, about one every four hours, and never more than 6 in any 24 hours. The single Short job has its own limit of five. To post more, raise `MAXIMUM` in `pacing.py`: then a day that meets its target raises the next one by one set. A quota response pauses the series for 24 hours. A completed set is counted when its teaser is uploaded. Incomplete sets are prioritized. Only the first three full videos per rolling day request subscriber notifications. YouTube controls actual delivery, eligibility and account limits.
+
+GitHub skips many scheduled runs, so the Clock workflow starts the series when its last run is an hour old. These runs keep to the same timetable.
 
 The hourly check records progress and cooldown in the GitHub run summary. If no slot is available, the workflow skips expensive media setup. Push events check the budget without publishing. For maintenance, check failed runs, the active channel connection, available recordings, and the latest paper-videos.json. GitHub may disable scheduled Actions in an inactive public repository.
 

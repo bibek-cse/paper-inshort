@@ -148,31 +148,42 @@ class Series(unittest.TestCase):
             self.assertNotIn('full',state[FIRST])
 
 class Pacing(unittest.TestCase):
-    def test_four_to_seven(self):
+    def test_six_a_day_spread_out(self):
         from pacing import allowed,record,DAY,IST
         from datetime import datetime
         from unittest.mock import patch
         start=int(datetime(2027,1,1,0,41,tzinfo=IST).timestamp())
-        state={}
+        state={'daily':dict(date='2026-12-31',target=4,finished=[],uploads=2)}
         with patch.dict(os.environ,{'YT_PER_DAY':'3','YT_SERIES_PAUSED':'0'}):
-            for day,target in enumerate((4,5,6,7,7,7)):
-                uploads=0
+            for day in range(4):
+                hours=[]
                 for hour in range(24):
                     now=start+day*DAY+hour*3600
                     if allowed(state,now)[0]:
-                        record(state,str(uploads//3),KINDS[uploads%3],now)
-                        uploads+=1
-                self.assertEqual(uploads,target*3)
-                self.assertEqual(len(state['daily']['finished']),target)
+                        record(state,str(day)+str(len(hours)//3),KINDS[len(hours)%3],now)
+                        hours.append(hour)
+                self.assertEqual(hours,[0,4,8,12,16,20])
                 self.assertFalse(allowed(state,now,False)[0])
+    def test_old_target_shrinks_today(self):
+        from pacing import allowed,daily,IST
+        from datetime import datetime
+        now=int(datetime(2027,1,1,22,0,tzinfo=IST).timestamp())
+        state={'daily':dict(date='2027-01-01',target=4,finished=[],uploads=6)}
+        self.assertFalse(allowed(state,now)[0])
+        self.assertEqual(daily(state,now)['target'],2)
+    def test_clock_is_paced(self):
+        from pacing import paced
+        from unittest.mock import patch
+        for event,flag,want in (('schedule','',True),('workflow_dispatch','false',False),('workflow_dispatch','true',True)):
+            with patch.dict(os.environ,{'GITHUB_EVENT_NAME':event,'PACED':flag}):self.assertEqual(paced(),want)
     def test_limit_and_reduction(self):
         from pacing import daily,allowed,DAY
         state={}
         d=daily(state,100000)
-        d.update(target=7,limited=True)
+        d.update(limited=True)
         state['cooldown']=100100
         self.assertFalse(allowed(state,100010)[0])
-        self.assertEqual(daily(state,100000+DAY)['target'],4)
+        self.assertEqual(daily(state,100000+DAY)['target'],2)
     def test_pause_and_rolling(self):
         from pacing import allowed
         from unittest.mock import patch
@@ -182,11 +193,11 @@ class Pacing(unittest.TestCase):
     def test_partial_day(self):
         from pacing import record,daily,DAY
         state={}
-        daily(state,100000)['target']=6
+        daily(state,100000)
         record(state,'paper','full',100000)
         record(state,'paper','education',100001)
         self.assertFalse(state['daily']['finished'])
-        self.assertEqual(daily(state,100000+DAY)['target'],5)
+        self.assertEqual(daily(state,100000+DAY)['target'],2)
 
 if __name__=='__main__':unittest.main()
 

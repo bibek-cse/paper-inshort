@@ -1,7 +1,7 @@
 """Persistent per-format queue. One new public upload per scheduled slot."""
 import json,os,re,subprocess,sys,time
 from pathlib import Path
-from pacing import DAY,allowed,daily,record,report
+from pacing import DAY,allowed,daily,paced,record,report
 from render import FIRST,KINDS,ROOT,original,render,discover
 
 CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
@@ -196,7 +196,7 @@ def main():
         if os.getenv('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Publish from main only')
         legacy=json.loads((STATE/'youtube.json').read_text())
         if LOG.exists():state=json.loads(LOG.read_text())
-        scheduled=os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch'
+        scheduled=paced()
         if not report(state,now,scheduled):return
         api,playlist=account()
         recover(api,playlist,state,legacy)

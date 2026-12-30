@@ -20,6 +20,10 @@ on:
         type: choice
         options: [all, full, education, teaser]
         default: all
+      paced:
+        description: Keep to the daily timetable (Clock uses this)
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -33,6 +37,7 @@ jobs:
     env:
       MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
       ONLY: ${{ inputs.only || '' }}
+      PACED: ${{ inputs.paced && 'true' || '' }}
       FORMAT: ${{ inputs.format || 'all' }}
       LLM_MODEL: ${{ secrets.LLM_MODEL || 'gemma4:12b' }}
       LLM_NO_THINK: ${{ !secrets.LLM_BASE_URL && '1' || '' }}
