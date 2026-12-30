@@ -2,16 +2,16 @@
 import json, os, re, time
 from publish import CHANNEL,FIRST,LOG,OUT,SOURCE,account,save
 
-def pending(state):
+def pending(state,manual=False):
     for sid,row in state.items():
         if not isinstance(row,dict) or not row.get('full') or not re.fullmatch(r'[A-Za-z0-9_-]+',sid):
             continue
-        if row.get('thumbnail')==row['full'] or row.get('cover_after',0)>time.time():
+        if row.get('thumbnail')==row['full'] or (not manual and row.get('cover_after',0)>time.time()):
             continue
         if row.get('cover_pending') or (sid==FIRST and row['full']=='aZ15LydDcaI'):
             yield sid
 
-def attach(api,state,sid,path,checkpoint=True):
+def attach(api,state,sid,path):
     row=state[sid]
     vid=row['full']
     try:
@@ -36,25 +36,22 @@ def attach(api,state,sid,path,checkpoint=True):
         if isinstance(exc,ImportError):print("Missing renderer dependency",str(exc)[:150])
         try:reason=json.loads(exc.content)['error']['errors'][0]['reason']
         except Exception:pass
-        row.update(cover_pending=True,cover_error=f'{status} {reason}',cover_after=int(time.time())+(86400 if status==403 else 3600))
+        row.update(cover_pending=True,cover_error=f'{status} {reason}',cover_after=int(time.time())+(21600 if status==403 else 3600))
         print('::warning::Thumbnail pending',vid,status,reason)
+        if status==403 and reason=='forbidden':
+            print('::warning::Check custom thumbnails under YouTube Studio > Channel > Feature eligibility and channel authorization. https://www.youtube.com/verify')
     else:
         row['thumbnail']=vid
         for k in ('cover_after','cover_pending','cover_error'):row.pop(k,None)
         print('YouTube accepted thumbnail',vid)
-    if checkpoint:save(state)
+    save(state)
     return row.get('thumbnail')==vid
 
 if __name__=='__main__':
     if os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Main only')
     state=json.loads(LOG.read_text())
-    ids=list(pending(state))[:4]
-    # The one-time pilot can run while a legacy publisher owns the state branch.
-    # The serialized job reconciles the same poster and writes the checkpoint.
-    pilot=os.getenv('GITHUB_EVENT_NAME')=='push'
-    if pilot:
-        ids=[sid for sid in ids if sid==FIRST and state[sid]['full']=='aZ15LydDcaI']
+    ids=list(pending(state,manual=os.getenv('GITHUB_EVENT_NAME')=='workflow_dispatch'))[:4]
     if ids:
         api,_=account()
-        results=[attach(api,state,sid,OUT/(sid+'-full.jpg'),checkpoint=not pilot) for sid in ids]
+        results=[attach(api,state,sid,OUT/(sid+'-full.jpg')) for sid in ids]
         if not all(results):raise SystemExit('Check thumbnail permissions or retry status')

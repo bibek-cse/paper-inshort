@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ${{ github.event_name == 'push' && 'paper-cover-preview-update' || 'youtube-post' }}
+  group: youtube-post
   cancel-in-progress: false
 jobs:
   covers:
@@ -25,17 +25,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: youtube
-          persist-credentials: ${{ github.event_name != 'push' }}
           path: yt-state
       - id: check
         run: |
           python - <<'PY'
           import json,os,time
           state=json.load(open('yt-state/paper-videos.json'))
-          ready=any(isinstance(v,dict) and v.get('full') and (v.get('cover_pending') or k=='p-2410-10238') and v.get('thumbnail')!=v['full'] and v.get('cover_after',0)<=time.time() for k,v in state.items())
-          if os.getenv('GITHUB_EVENT_NAME')=='push':
-              row=state.get('p-2410-10238',{})
-              ready=ready and row.get('full')=='aZ15LydDcaI' and row.get('thumbnail')!=row['full']
+          ready=any(isinstance(v,dict) and v.get('full') and (v.get('cover_pending') or k=='p-2410-10238') and v.get('thumbnail')!=v['full'] and (os.getenv('GITHUB_EVENT_NAME')=='workflow_dispatch' or v.get('cover_after',0)<=time.time()) for k,v in state.items())
           if ready:print('ready=yes',file=open(os.environ['GITHUB_OUTPUT'],'a'))
           PY
       - if: steps.check.outputs.ready == 'yes'
