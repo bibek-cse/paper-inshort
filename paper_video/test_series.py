@@ -4,7 +4,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from publish import queue,metadata
 from render import FIRST,plan,KINDS,TARGET
 class Series(unittest.TestCase):
-    items=[dict(id=FIRST,kind='paper'),dict(id='second',kind='paper'),dict(id='ignored',kind='arch')]
+    items=[dict(id=FIRST,kind='paper',w=1),dict(id='second',kind='paper',w=1),dict(id='ignored',kind='arch')]
     def stage(self,row,legacy=None):
         return next(queue(self.items,{FIRST:row},legacy or {},100))
     def test_thumbnail_queue(self):
@@ -49,7 +49,7 @@ class Series(unittest.TestCase):
         self.assertEqual(self.stage({'full':'f','education':'s'}),(FIRST,'teaser'))
         self.assertEqual(self.stage(dict.fromkeys(KINDS,'v')),('second','full'))
     def test_backlog_rotation(self):
-        feed=[dict(id=str(i),kind='paper',added=i) for i in range(1,6)]
+        feed=[dict(id=str(i),kind='paper',added=i,w=1) for i in range(1,6)]
         done=dict.fromkeys(KINDS,'v')
         state={FIRST:done}
         def pick():return next(queue(feed,state,{},100))
@@ -61,6 +61,41 @@ class Series(unittest.TestCase):
         state['5']=done
         state['2']={'after':200}
         self.assertEqual(pick(),('3','full'))
+    def test_short_waits_for_the_whole_story(self):
+        feed=[dict(id='part',kind='paper',added=9),dict(id='whole',kind='paper',added=1,w=1)]
+        state={FIRST:dict.fromkeys(KINDS,'v'),'z':dict.fromkeys(KINDS,'v')}
+        self.assertEqual(next(queue(feed,state,{},100)),('whole','full'))
+        state['part']={'full':'f'}
+        self.assertEqual(next(queue(feed,state,{},100)),('whole','full'))
+        feed[0]['w']=1
+        self.assertEqual(next(queue(feed,state,{},100)),('part','education'))
+    def test_whole_short_reaches_the_app(self):
+        import publish,types,tempfile
+        from unittest.mock import MagicMock,patch
+        from whole_short import register,linked
+        api=MagicMock()
+        api.videos().insert().next_chunk.return_value=(None,{'id':'NEWVIDEO001'})
+        api.videos().insert.reset_mock()
+        api.videos().insert.return_value.next_chunk.return_value=(None,{'id':'NEWVIDEO001'})
+        state={'second':{'full':'f'}};legacy={'posts':{'old':{'vid':'x','at':5}},'held':{}}
+        with tempfile.TemporaryDirectory() as d,patch.dict(sys.modules,{'googleapiclient.http':types.SimpleNamespace(MediaFileUpload=MagicMock()),
+              'googleapiclient.errors':types.SimpleNamespace(HttpError=RuntimeError)}),patch.object(publish,'STATE',Path(d)),patch.object(publish,'LOG',Path(d)/'paper-videos.json'),\
+              patch.object(publish,'POSTS',Path(d)/'youtube.json'),patch.object(publish.subprocess,'run') as git,patch('builtins.print'),patch.dict(os.environ,{'YT_PER_DAY':'','YT_SERIES_PAUSED':'0'}):
+            publish.upload(api,Path('x.mp4'),dict(title='T',description='D',world={'hi':{'title':'t'}}),state,'second','education',legacy,dict(title='T',dom='cv',arch=1))
+            saved=json.loads((Path(d)/'youtube.json').read_text())
+            self.assertIn('youtube.json',git.call_args_list[-2].args[0])
+        body=api.videos().insert.call_args.kwargs
+        self.assertEqual(body['part'],'snippet,status,localizations')
+        self.assertNotIn('world',body['body']['snippet'])
+        self.assertTrue(body['body']['status']['containsSyntheticMedia'])
+        self.assertEqual(saved['posts']['second']['vid'],'NEWVIDEO001')
+        self.assertGreater(saved['posts']['second']['at'],0)
+        self.assertEqual(saved['posts']['old'],{'vid':'x','at':5})
+        self.assertEqual(state['second'],{'full':'f','education':'NEWVIDEO001'})
+        self.assertEqual(next(queue(self.items,{FIRST:dict.fromkeys(KINDS,'v'),**state},legacy,100)),('second','teaser'))
+        register(legacy,'old','other',99,{})
+        self.assertEqual(legacy['posts']['old']['vid'],'x')
+        self.assertIn('watch?v=abc\n🔔',linked('a\n🔔 b','abc'))
     def test_holds(self):
         for row in ({'after':200},{'pending':'full'}):
             self.assertEqual(self.stage(row),('second','full'))

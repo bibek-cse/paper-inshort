@@ -1,8 +1,8 @@
 # PaperInShort video series
 
-The scheduled job uses the English recordings and timestamps on the reels branch. It chooses one missing format per slot and starts with ForgeryGPT. After ForgeryGPT, unfinished sets have priority. For new sets the queue alternates oldest and newest eligible feed entries, advancing only on a recorded full upload. A new paper normally gets a landscape explainer, a vertical educational Short, then a vertical teaser. The Shorts wait for the full video to finish processing and become public. Existing recorded Shorts count as the educational upload. Entries previously held or removed are skipped to avoid reposting them.
+The scheduled job uses the English recordings and timestamps on the reels branch. It chooses one missing format per slot and starts with ForgeryGPT. After ForgeryGPT, unfinished sets have priority. For new sets the queue alternates oldest and newest eligible feed entries, advancing only on a recorded full upload. A new paper normally gets a landscape explainer, the full-length Short of the app, then a vertical teaser. The Shorts wait for the full video to finish processing and become public. Existing recorded Shorts count as the educational upload. Entries previously held or removed are skipped to avoid reposting them.
 
-Full videos use the app research record, the original PDF, and a separate Emma narration. They are edited as a documentary, see below. Their length follows the technical script. The two Shorts retain the original timed app narration and target 52 and 32 seconds. Only the Shorts trim the original recording. The standalone single Short job remains manual.
+Full videos use the app research record, the original PDF, and a separate Emma narration. They are edited as a documentary, see below. Their length follows the technical script. The second video is the short of the app, uncut (`whole_short.py`, about 2.5 minutes). It is filmed and titled by the uploader of the app and written into `youtube.json`, so the app plays it from YouTube and the single Short job does not post it again. Papers whose app short tells the whole story (`w` in reels.json) come first; for the others the Short waits until the story is complete. The teaser trims the recording to 32 seconds. The standalone single Short job remains manual.
 
 ## Technical walkthrough
 
@@ -20,11 +20,11 @@ The full video is one moving camera over the original PDF pages, which lie side 
 - A new act gets a title card in a 1.7 second pause. A subject that returns later does not reopen an old act.
 - `*.story.json` lists every shot with its page, box and marked numbers, so the edit can be checked without watching it.
 
-The two Shorts keep their own vertical design in `scene.html`.
+The teaser keeps its own vertical design in `scene.html`. The full-length Short looks like the player of the app.
 
 ## Controls
 
-Open Actions → PaperInShort · three videos per paper → Run workflow on main. Preview generates all three MP4s and descriptions in a seven-day artifact without YouTube access. Publish uploads one missing format. Leave the paper ID blank for automatic selection. The queue checks at minute 11 of each UTC hour (minute 41 in India). GitHub may delay or skip runs. Each slot uploads at most one missing video. Set the repository variable YT_SERIES_PAUSED to 1 to pause publishing. The legacy YT_PER_DAY value 0 also pauses the queue. Positive legacy values are superseded by the adaptive paper target.
+Open Actions → PaperInShort · three videos per paper → Run workflow on main. Preview generates all three MP4s, or the one chosen under format, and descriptions in a seven-day artifact without YouTube access. Publish uploads one missing format. Leave the paper ID blank for automatic selection. The queue checks at minute 11 of each UTC hour (minute 41 in India). GitHub may delay or skip runs. Each slot uploads at most one missing video. Set the repository variable YT_SERIES_PAUSED to 1 to pause publishing. The legacy YT_PER_DAY value 0 also pauses the queue. Positive legacy values are superseded by the adaptive paper target.
 
 ## Daily targets
 

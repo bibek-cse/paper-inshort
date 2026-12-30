@@ -8,15 +8,20 @@ CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
 SOURCE=Path('reels-out')
 STATE=Path('yt-state')
 LOG=STATE/'paper-videos.json'
+POSTS=STATE/'youtube.json'   # the list of the app and of the single Short job
 OUT=Path('films')
 BASE='https://www.youtube.com/watch?v='
 MUSIC='Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/'
 
-def save(state):
+def save(state,posts=None):
     LOG.write_text(json.dumps(state,indent=2,sort_keys=True)+'\n')
+    names=[LOG.name]
+    if posts is not None:
+        POSTS.write_text(json.dumps(posts,ensure_ascii=False,indent=1))
+        names.append(POSTS.name)
     def git(*args):subprocess.run(['git','-C',str(STATE),*args],check=True)
-    git('add',LOG.name)
-    git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Checkpoint paper video queue','--',LOG.name)
+    git('add',*names)
+    git('-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Checkpoint paper video queue','--',*names)
     git('push','origin','HEAD:youtube')
 
 def queue(items,state,legacy,now,only=''):
@@ -31,7 +36,8 @@ def queue(items,state,legacy,now,only=''):
         row=state.get(sid,{})
         added=int(item.get('added') or 0)
         partial=bool(row.get('full'))
-        return (not partial, sid!=FIRST, added if partial or oldest else -added,sid)
+        # A paper whose app short tells the whole story comes first: its Short can follow at once.
+        return (not partial, sid!=FIRST, not item.get('w'), added if partial or oldest else -added,sid)
     for x in sorted(items,key=order):
         sid=x['id']
         if not re.fullmatch(r'[a-zA-Z0-9_-]+',sid) or x.get('kind')!='paper' or sid in seen:continue
@@ -43,6 +49,7 @@ def queue(items,state,legacy,now,only=''):
         for kind in KINDS:
             if kind=='education' and sid in prior:continue
             if not row.get(kind):
+                if kind=='education' and not x.get('w'):break   # the app is still rewriting this story: the Short waits for it
                 yield sid,kind
                 break
 
@@ -104,7 +111,7 @@ def account():
     if len(channels)!=1 or channels[0]['id']!=CHANNEL:raise RuntimeError('Wrong channel')
     return api,channels[0]['contentDetails']['relatedPlaylists']['uploads']
 
-def recover(api,playlist,state):
+def recover(api,playlist,state,legacy=None):
     pending={f'PaperInShort/{sid}/{row["pending"]}':row for sid,row in state.items() if isinstance(row,dict) and row.get('pending')}
     if not pending:return
     data=api.playlistItems().list(part='snippet',playlistId=playlist,maxResults=50).execute()
@@ -116,20 +123,31 @@ def recover(api,playlist,state):
             kind=row.pop('pending')
             row[kind]=sn['resourceId']['videoId']
             if kind=='full':row['cover_pending']=True
-            record(state,key.split('/')[1],kind,int(time.time()))
-            save(state)
+            sid=key.split('/')[1]
+            record(state,sid,kind,int(time.time()))
+            if kind=='education' and legacy is not None:
+                from whole_short import register
+                register(legacy,sid,row[kind],time.time(),dict(title=sn.get('title',''),arch=1))
+                save(state,legacy)
+            else:save(state)
     if pending:print('::warning::Uncertain uploads held for reconciliation. Inspect paper-videos.json before clearing pending.')
 
-def upload(api,path,details,state,sid,kind):
+def upload(api,path,details,state,sid,kind,legacy=None,entry=None):
     from googleapiclient.http import MediaFileUpload
     from googleapiclient.errors import HttpError
     row=state[sid]
+    details=dict(details)
+    world=details.pop('world',None)
+    status={'privacyStatus':'public','selfDeclaredMadeForKids':False}
+    if entry:status.update(containsSyntheticMedia=True,embeddable=True)
+    body={'snippet':details,'status':status}
+    if world:body['localizations']=world
     media=MediaFileUpload(str(path),mimetype='video/mp4',resumable=True,chunksize=8*1024*1024)
     now=int(time.time())
     if not allowed(state,now,False)[0]:return
     notify=kind=='full' and sum(t>now-DAY for t in state.get('full_times',[]))<3
-    req=api.videos().insert(part='snippet,status',notifySubscribers=notify,
-        body={'snippet':details,'status':{'privacyStatus':'public','selfDeclaredMadeForKids':False}},media_body=media)
+    req=api.videos().insert(part=','.join(body),notifySubscribers=notify,
+        body=body,media_body=media)
     row['pending']=kind
     save(state)
     try:
@@ -151,7 +169,11 @@ def upload(api,path,details,state,sid,kind):
     del row['pending']
     record(state,sid,kind,int(time.time()))
     report(state,int(time.time()))
-    save(state)
+    if entry:
+        from whole_short import register
+        register(legacy,sid,row[kind],time.time(),entry)
+        save(state,legacy)
+    else:save(state)
     print('Uploaded',kind,BASE+row[kind])
     if kind=='full':
         from thumbnails import attach
@@ -165,7 +187,9 @@ def upload(api,path,details,state,sid,kind):
 def main():
     preview=os.getenv('MODE','preview')=='preview'
     only=os.getenv('ONLY','')
+    formats=[k for k in KINDS if os.getenv('FORMAT','all') in ('all','',k)]
     items=json.loads((SOURCE/'reels.json').read_text())['items']
+    entries={x['id']:x for x in items}
     state,legacy={},{}
     now=int(time.time())
     if not preview:
@@ -175,7 +199,7 @@ def main():
         scheduled=os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch'
         if not report(state,now,scheduled):return
         api,playlist=account()
-        recover(api,playlist,state)
+        recover(api,playlist,state,legacy)
         if not allowed(state,int(time.time()),scheduled)[0]:return
     from evidence import Hold
     deferred=0
@@ -191,14 +215,21 @@ def main():
             r=json.loads((SOURCE/'r'/(sid+'.json')).read_text())
             if r['id']!=sid:raise ValueError('Mismatched paper')
             sound=SOURCE/'a'/(sid+'-en.mp3')
-            if (preview or kind!='full') and not sound.exists():raise ValueError('Missing recording')
+            wanted=formats if preview else [kind]
+            if wanted!=['full'] and not sound.exists():raise ValueError('Missing recording')
             fig=example=None
-            if preview or kind!='full':
+            if 'teaser' in wanted:
                 discover(r)
                 fig=original(r)
                 example=original(r,'result')
             OUT.mkdir(exist_ok=True)
-            for variant in KINDS if preview else [kind]:
+            entry=None
+            for variant in wanted:
+                if variant=='education':
+                    from whole_short import make
+                    path,details,entry=make(entries[sid],row.get('full','PREVIEW'),legacy,SOURCE,Path('atlas-in'))
+                    path.with_suffix('.json').write_text(json.dumps(details,indent=2,ensure_ascii=False))
+                    continue
                 path=OUT/(sid+'-'+variant+'.mp4')
                 duration=render(r,sound,variant,path,fig,example)
                 if variant=='full':
@@ -222,7 +253,7 @@ def main():
             raise
         if not preview:
             row.pop('review',None)
-            upload(api,path,details,state,sid,kind)
+            upload(api,path,details,state,sid,kind,legacy,entry if kind=='education' else None)
         return
     if preview:raise RuntimeError('No matching paper in feed')
     if deferred:save(state)

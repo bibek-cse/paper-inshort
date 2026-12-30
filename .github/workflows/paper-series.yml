@@ -15,6 +15,11 @@ on:
         type: choice
         options: [preview, publish]
         default: preview
+      format:
+        description: Preview only this one
+        type: choice
+        options: [all, full, education, teaser]
+        default: all
 permissions:
   contents: write
 concurrency:
@@ -28,6 +33,10 @@ jobs:
     env:
       MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
       ONLY: ${{ inputs.only || '' }}
+      FORMAT: ${{ inputs.format || 'all' }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL || 'gemma4:12b' }}
+      LLM_NO_THINK: ${{ !secrets.LLM_BASE_URL && '1' || '' }}
+      OWN_LLM: ${{ secrets.LLM_BASE_URL != '' }}
       YT_PER_DAY: ${{ vars.YT_PER_DAY }}
       YT_SERIES_PAUSED: ${{ vars.YT_SERIES_PAUSED }}
       MUSIC_DIR: nis/assets/music
@@ -70,6 +79,13 @@ jobs:
         if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         continue-on-error: true
         with:
+          ref: atlas
+          path: atlas-in
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
+        continue-on-error: true
+        with:
           repository: bibek-cse/NewsInShorts
           path: nis
           persist-credentials: false
@@ -81,18 +97,23 @@ jobs:
           path: yt-login
           persist-credentials: false
       - name: Load existing uploader
-        if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
+        if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         env:
           CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
         run: python .github/open.py
       - name: Render previews without credentials
         if: env.MODE == 'preview' && github.event_name != 'push'
+        env:
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'http://localhost:11434/v1' }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY || 'local' }}
         run: python paper_video/publish.py
       - name: Publish next missing format
         if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'http://localhost:11434/v1' }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY || 'local' }}
         run: python paper_video/publish.py
       - uses: actions/upload-artifact@v4
         if: env.MODE == 'preview' && github.event_name != 'push'
