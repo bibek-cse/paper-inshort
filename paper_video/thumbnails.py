@@ -33,6 +33,7 @@ def attach(api,state,sid,path,checkpoint=True):
     except Exception as exc:
         status=getattr(getattr(exc,'resp',None),'status',0)
         reason=type(exc).__name__
+        if isinstance(exc,ImportError):print("Missing renderer dependency",str(exc)[:150])
         try:reason=json.loads(exc.content)['error']['errors'][0]['reason']
         except Exception:pass
         row.update(cover_pending=True,cover_error=f'{status} {reason}',cover_after=int(time.time())+(86400 if status==403 else 3600))
