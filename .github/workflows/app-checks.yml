@@ -27,5 +27,6 @@ jobs:
           python scripts/test_app.py
           python scripts/test_compete.py
           python scripts/test_player.py
+          python scripts/test_tube.py
           node tests/explain.cjs
           python scripts/test_explain.py
