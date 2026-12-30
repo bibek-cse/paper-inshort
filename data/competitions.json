@@ -1,0 +1,18 @@
+{
+ "checked": "2026-12-30",
+ "items": [
+  {"name": "ImageCLEF Deepfake Detection and Generation", "about": "Make and detect fake audio, images and video. 2nd edition.", "topic": "Forensics & biometrics", "host": "CLEF 2027", "url": "https://www.imageclef.org/2027"},
+  {"name": "VoicePrivacy Attacker Challenge", "about": "Find out who is speaking behind anonymised speech.", "topic": "Speech & audio", "host": "Interspeech 2027", "what": "Scores and system description due", "end": "2027-02-16", "aoe": true, "url": "https://www.voiceprivacychallenge.org/"},
+  {"name": "Blizzard Challenge 2027", "about": "Zero-shot speech synthesis in Portuguese accents.", "topic": "Speech & audio", "host": "Speech Synthesis Workshop 2027", "what": "Systems due", "reg": "2027-01-12", "end": "2027-04-12", "aoe": true, "url": "https://linguistlist.org/issues/37/2248/"},
+  {"name": "DocVQA 2027", "about": "Answer questions across long bundles of documents.", "topic": "Documents", "host": "ICDAR 2027", "what": "Results due", "opens": "2027-01-29", "end": "2027-04-01", "url": "https://vlr-cvc.github.io/DocVQA2027/"},
+  {"name": "Automatic Type Recognition", "about": "Recognise the printing types of books from before 1501.", "topic": "Documents", "host": "ICDAR 2027", "what": "Code due", "opens": "2027-03-06", "end": "2027-04-03", "url": "https://lme.tf.fau.de/competitions/icdar-2027-competition-on-automatic-type-recognition/"},
+  {"name": "MaCVi Maritime Challenges", "about": "Computer vision at sea, with camera and LiDAR.", "topic": "Vision", "host": "CVPR 2027", "what": "Final entry, provisional", "opens": "2027-02-01", "end": "2027-03-10", "aoe": true, "url": "https://www.macvi.org/workshop/cvpr27/"},
+  {"name": "RAWDet-7", "about": "Object detection on low-bit RAW camera images.", "topic": "Vision", "host": "CVPR 2027", "what": "Final entry, provisional", "end": "2027-05-14", "aoe": true, "url": "https://l2s-workshop.github.io/cvpr2027/"},
+  {"name": "DriveX Grand Challenge", "about": "Eight tracks on foundation models for self-driving.", "topic": "Vision", "host": "CVPR 2027", "what": "Submission due", "opens": "2027-01-15", "end": "2027-05-15", "url": "https://drivex-workshop.github.io/cvpr2027/"},
+  {"name": "SemEval-2027", "about": "Shared tasks on understanding language.", "topic": "Language", "host": "ACL 2027", "what": "Evaluation ends", "opens": "2027-01-10", "end": "2027-01-31", "url": "https://semeval.github.io/SemEval2027/"},
+  {"name": "CLEF 2027 Labs", "about": "One registration for all evaluation labs.", "topic": "Language", "host": "CLEF 2027", "what": "Registration closes", "end": "2027-04-23", "url": "https://clef-labs-registration.dipintra.it/"},
+  {"name": "CheckThat! Lab", "about": "Fact-checking and the credibility of media. 10th edition.", "topic": "Language", "host": "CLEF 2027", "url": "https://checkthat.gitlab.io/clef2027/"},
+  {"name": "SVC-onGoing", "about": "On-line signature verification, office and mobile.", "topic": "Forensics & biometrics", "host": "CodaLab", "always": true, "url": "https://sites.google.com/view/SVC2021/home"},
+  {"name": "FVC-onGoing", "about": "Fingerprint recognition on hidden test sets.", "topic": "Forensics & biometrics", "host": "University of Bologna", "always": true, "url": "https://biolab.csr.unibo.it/FvcOnGoing/UI/Form/Home.aspx"}
+ ]
+}
