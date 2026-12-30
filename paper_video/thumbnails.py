@@ -11,7 +11,7 @@ def pending(state):
         if row.get('cover_pending') or (sid==FIRST and row['full']=='aZ15LydDcaI'):
             yield sid
 
-def attach(api,state,sid,path):
+def attach(api,state,sid,path,checkpoint=True):
     row=state[sid]
     vid=row['full']
     try:
@@ -41,14 +41,19 @@ def attach(api,state,sid,path):
         row['thumbnail']=vid
         for k in ('cover_after','cover_pending','cover_error'):row.pop(k,None)
         print('YouTube accepted thumbnail',vid)
-    save(state)
+    if checkpoint:save(state)
     return row.get('thumbnail')==vid
 
 if __name__=='__main__':
     if os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Main only')
     state=json.loads(LOG.read_text())
     ids=list(pending(state))[:4]
+    # The one-time pilot can run while a legacy publisher owns the state branch.
+    # The serialized job reconciles the same poster and writes the checkpoint.
+    pilot=os.getenv('GITHUB_EVENT_NAME')=='push'
+    if pilot:
+        ids=[sid for sid in ids if sid==FIRST and state[sid]['full']=='aZ15LydDcaI']
     if ids:
         api,_=account()
-        results=[attach(api,state,sid,OUT/(sid+'-full.jpg')) for sid in ids]
+        results=[attach(api,state,sid,OUT/(sid+'-full.jpg'),checkpoint=not pilot) for sid in ids]
         if not all(results):raise SystemExit('Check thumbnail permissions or retry status')
