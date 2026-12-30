@@ -144,6 +144,8 @@ def prepare(r,out):
         tight=Sheet(doc[fig['page']-1]).places.get(('figure',str(fig['number'])))
         if tight:fig['box']=tight['box']
         if r['id']==FIRST:regions(doc,scenes,fig)
+        from cover import poster
+        poster(r,doc,fig,out.with_suffix(".jpg"))
         for scene in scenes:
             scene['visual']='architecture' if scene['k']=='arch' and scene.get('region',fig) is fig else 'page'+str(scene['page'])
             if scene['visual']=='architecture':scene['figure_page']=fig['page']
@@ -169,3 +171,4 @@ def prepare(r,out):
     out.with_suffix('.story.json').write_text(json.dumps(dict(**r['technical'],scenes=[{k:v for k,v in s.items() if k!='region'} for s in scenes],
         shots=cuts,app_fields=list(app_context(r))),indent=2,ensure_ascii=False))
     return plan,sound
+

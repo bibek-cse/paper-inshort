@@ -1,0 +1,68 @@
+name: PaperInShort thumbnails
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/paper-covers.yml', 'paper_video/cover.py', 'paper_video/thumbnails.py']
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: youtube-post
+  cancel-in-progress: false
+jobs:
+  covers:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/checkout@v4
+        with:
+          ref: youtube
+          path: yt-state
+      - id: check
+        run: |
+          python - <<'PY'
+          import json,os,time
+          state=json.load(open('yt-state/paper-videos.json'))
+          ready=any(isinstance(v,dict) and v.get('full') and (v.get('cover_pending') or k=='p-2410-10238') and v.get('thumbnail')!=v['full'] and v.get('cover_after',0)<=time.time() for k,v in state.items())
+          if ready:print('ready=yes',file=open(os.environ['GITHUB_OUTPUT'],'a'))
+          PY
+      - if: steps.check.outputs.ready == 'yes'
+        run: pip install -q pymupdf skia-python fonttools brotli cryptography httpx numpy playwright beautifulsoup4 lxml google-api-python-client google-auth
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'yes'
+        with:
+          ref: reels
+          path: reels-out
+          sparse-checkout: r
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'yes'
+        with:
+          ref: yt-login
+          path: yt-login
+          persist-credentials: false
+      - name: Load existing uploader
+        if: steps.check.outputs.ready == 'yes'
+        env:
+          CODE_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: python .github/open.py
+      - name: Set missing thumbnails only
+        if: steps.check.outputs.ready == 'yes'
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: python paper_video/thumbnails.py
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.check.outputs.ready == 'yes'
+        with:
+          name: thumbnails
+          path: films/*.jpg
+          retention-days: 7

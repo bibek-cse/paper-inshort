@@ -115,6 +115,7 @@ def recover(api,playlist,state):
             row=pending.pop(key)
             kind=row.pop('pending')
             row[kind]=sn['resourceId']['videoId']
+            if kind=='full':row['cover_pending']=True
             record(state,key.split('/')[1],kind,int(time.time()))
             save(state)
     if pending:print('::warning::Uncertain uploads held for reconciliation. Inspect paper-videos.json before clearing pending.')
@@ -146,12 +147,16 @@ def upload(api,path,details,state,sid,kind):
             return
         raise
     row[kind]=resp['id']
+    if kind=='full':row['cover_pending']=True
     del row['pending']
     record(state,sid,kind,int(time.time()))
     report(state,int(time.time()))
     save(state)
     print('Uploaded',kind,BASE+row[kind])
-    if kind!='full':
+    if kind=='full':
+        from thumbnails import attach
+        attach(api,state,sid,path.with_suffix('.jpg'))
+    else:
         print('Studio related video:',BASE+row['full'])
         if os.environ.get('GITHUB_STEP_SUMMARY'):
             with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
@@ -224,3 +229,4 @@ def main():
     print('No eligible uploads')
 
 if __name__=='__main__':main()
+

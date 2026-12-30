@@ -7,6 +7,13 @@ class Series(unittest.TestCase):
     items=[dict(id=FIRST,kind='paper'),dict(id='second',kind='paper'),dict(id='ignored',kind='arch')]
     def stage(self,row,legacy=None):
         return next(queue(self.items,{FIRST:row},legacy or {},100))
+    def test_thumbnail_queue(self):
+        from thumbnails import pending
+        state={FIRST:dict(full="aZ15LydDcaI"),"prior":dict(full="untouched"),"new":dict(full="v",cover_pending=True),"short":dict(teaser="s")}
+        self.assertEqual(list(pending(state)),[FIRST,"new"])
+        state[FIRST]["thumbnail"]="aZ15LydDcaI"
+        state["new"]["cover_after"]=10**11
+        self.assertEqual(list(pending(state)),[])
     def test_order(self):
         self.assertEqual(self.stage({}),(FIRST,'full'))
         self.assertEqual(self.stage({'full':'f'}),(FIRST,'education'))
@@ -58,7 +65,7 @@ class Series(unittest.TestCase):
         with patch.object(publish,'save') as save:
             publish.recover(a,'uploads',state)
             save.assert_called_once()
-            self.assertEqual(state[FIRST],{'full':'verified'})
+            self.assertEqual(state[FIRST],{'full':'verified','cover_pending':True})
     def test_upload_limit(self):
         import publish,sys,types
         from unittest.mock import MagicMock,patch
@@ -118,3 +125,4 @@ class Pacing(unittest.TestCase):
         self.assertEqual(daily(state,100000+DAY)['target'],5)
 
 if __name__=='__main__':unittest.main()
+
