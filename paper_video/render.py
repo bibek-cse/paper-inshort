@@ -1,4 +1,4 @@
-"""Three edits from a single timed PaperInShort English recording."""
+"""Independent full-paper walkthroughs and two timed Short edits."""
 import base64, json, os, re, subprocess, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit, urljoin
@@ -7,16 +7,16 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 KINDS = ('full','education','teaser')
-TARGET = dict(full=110, education=52, teaser=32)
+TARGET = dict(education=52, teaser=32)
 FIRST = 'p-2410-10238'
 LABEL = dict(training='Training',ablation='Ablation study',evaluation='Evaluation',robust='Robustness',hook='The question',abs='Overview',problem='Problem',gap='Research gap',
              idea='Core idea',like='Example',arch='Architecture',math='Method',why='Design',
              new='Novelty',table='Evaluation',chart='Results',result='Results',plot='Results',
              limit='Limitations',hidden='Limitations',end='Conclusion')
 TONE = dict(idea='#b69bff',arch='#56b8ff',result='#4fdcaa',limit='#ff86bd',gap='#ffb44a',new='#cf8dff')
-EDITS = dict(full=[0,1,2,5,6,7,8,9,10,11,20,12,13,16,17,18,19],
-             education=[0,1,6,7,13,17,18,19],teaser=[0,1,7,18,19])
+EDITS = dict(education=[0,1,6,7,13,17,18,19],teaser=[0,1,7,18,19])
 def plan(r,kind):
+    if kind not in TARGET:raise ValueError('Only Shorts use the timed app cut')
     rows={}
     for i,a,b,words in r['au_']['en']['l']:
         l=r['lines'][i]
@@ -39,7 +39,6 @@ def plan(r,kind):
     else:
         groups=['hook','abs','idea','arch why math','result chart plot','limit hidden','end','gap problem','new']
         if kind=='teaser': groups=['hook','abs','idea','gap problem','limit hidden','like']
-        if kind=='full': groups.insert(3,'new')
         def insert(i):
             if i not in chosen and duration(chosen+[i])<=target+2: chosen.append(i)
         for group in groups:

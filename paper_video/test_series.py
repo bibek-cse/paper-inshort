@@ -21,7 +21,8 @@ class Series(unittest.TestCase):
         lines=[dict(en='A clear research finding',k=k) for k in 'hook abs problem gap idea like arch arch why new result result limit end'.split()]
         rows=[[j,j*8+.2,j*8+7.8,[j*8+i+.2 for i in range(4)]] for j in range(len(lines))]
         r=dict(id='other',lines=lines,au_={'en':{'l':rows}},name='Method',t='Research',hook='Why?')
-        for k in KINDS:
+        self.assertRaises(ValueError,plan,r,'full')
+        for k in TARGET:
             cut=plan(r,k)
             self.assertLessEqual(cut[-1]['until'],TARGET[k])
             self.assertEqual(cut[0]['k'],'hook')
