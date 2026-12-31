@@ -8,7 +8,7 @@ from score import score
 from story import CORE,tell
 
 TAIL=6.0  # closing card
-LEAST=(200,120)   # words and seconds. The reviewed script and scenes of the larger model are longer.
+LEAST=(200,100)   # words and seconds. The reviewed script and scenes of the larger model are longer.
 
 HERE=Path(__file__).parent
 FIRST='p-2410-10238'

@@ -28,23 +28,35 @@ class SourceTests(unittest.TestCase):
         import story
         page='We train the detector on 237850 samples from the official training dataset for five epochs. Each batch of the dataset holds speech and music clips together. The learning rate of the training decays after every epoch.'
         speech='The detector learns from 237850 samples of the official training dataset. Each batch holds speech and music clips together, so the training never sees one type alone. The learning rate decays after every epoch, and this keeps the later training steps small and steady.'
-        good=dict(in_paper=True,proof=1,title='How the detector learns',speech=speech);log=lambda *a:None
+        good=dict(proof=1,title='How the detector learns',speech=speech);log=lambda *a:None
         known=story.sentences([page],'train|dataset')
         self.assertEqual([p for p,_ in known],[1,1,1])
         self.assertEqual(story.check('training',good,known,[page],set())['page'],1)
-        for bad in (dict(speech=speech.replace('237850','500000')),dict(speech=speech.replace('detector','ResNet detector')),dict(proof=9),dict(speech='Too short.'),dict(in_paper=False),
+        for bad in (dict(speech=speech.replace('237850','500000')),dict(speech=speech.replace('detector','ResNet detector')),dict(proof=9),dict(speech='Too short.'),
                     dict(speech='Bananas ripen quickly inside warm kitchens while gardeners water tulips beside quiet rivers every single morning before breakfast and nobody complains about muddy boots anymore because summer holidays finally arrived yesterday afternoon again.')):
             self.assertRaises(Hold,story.check,'training',dict(good,**bad),known,[page],set())
         self.assertRaises(Hold,story.check,'training',good,known,[page],{'howthedetectorlearns'})
         r=dict(t='Paper');scenes=[dict(k='hook',speech='Why?',title='Q')]
-        yes=lambda prompt,tokens=0,schema=None:dict(supported=True,problem='') if 'supported' in schema['required'] else good
+        def judge(*flags):
+            return lambda prompt,tokens=0,schema=None:dict(checks=[dict(n=i,supported=f) for i,f in enumerate(flags,1)]) if 'checks' in schema['required'] else good
+        yes,no=judge(True,True,True),judge(True,False,False)
         self.assertEqual([s['k'] for s in story.extra(r,scenes,[page],yes,log)],['training'])
-        no=lambda prompt,tokens=0,schema=None:dict(supported=False,problem='x') if 'supported' in schema['required'] else good
+        cut=story.extra(r,scenes,[page],judge(True,True,False),log)[0]['speech']      # only the sentence that adds something goes
+        self.assertTrue(cut.startswith('The detector learns') and cut.endswith('one type alone.'),cut)
+        self.assertEqual(story.extra(r,scenes,[page],judge(False,True,True),log),[])
         def dead(*a,**k):raise TimeoutError()
         def odd(*a,**k):return []
         for ask in (no,dead,odd):self.assertEqual(story.extra(r,scenes,[page],ask,log),[])
         clock=iter(range(0,10**6,10**4))
         self.assertEqual(story.extra(r,scenes,[page],yes,log,clock=lambda:next(clock)),[])
+    def test_voice_entries_with_two_words(self):
+        """The voice reported '95.58% Macro-F1' as one entry, which stopped the film of Beyond Speech."""
+        from narrate import single
+        from focus import timed
+        events=single([(0.1,'It'),(0.4,'achieved'),(0.9,'95.58% Macro-F1'),(1.6,'today')])
+        self.assertEqual([w for _,w in events],['It','achieved','95.58%','Macro-F1','today'])
+        got=timed('It achieved 95.58% Macro-F1 today.',[w for _,w in events],[t for t,_ in events],2)
+        self.assertEqual([t for _,t in got],[0.1,0.4,0.9,0.9,1.6])
     def test_publish_gate(self):
         import tempfile,json
         from pathlib import Path
@@ -60,8 +72,8 @@ class SourceTests(unittest.TestCase):
             self.assertRaises(Hold,verify_full,r,path,600)
             manifest.write_text(json.dumps(dict(**details,scenes=scenes)))
             verify_full(r,path,600)
-            self.assertRaises(Hold,verify_full,r,path,110)
-            verify_full(r,path,130)
+            self.assertRaises(Hold,verify_full,r,path,90)
+            verify_full(r,path,110)
             manifest.write_text(json.dumps(dict(**details,scenes=[x for x in scenes if x['k']!='arch'])))
             self.assertRaises(Hold,verify_full,r,path,600)
             self.assertRaises(Hold,verify_full,dict(r,arxiv='2601.98765'),path,600)

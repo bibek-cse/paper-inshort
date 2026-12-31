@@ -4,6 +4,10 @@ from pathlib import Path
 
 VOICE = 'en-US-EmmaMultilingualNeural'
 
+def single(events):
+    """One entry for every word. The voice sometimes reports two words as one, like '95.58% Macro-F1'."""
+    return [(at,w) for at,text in events for w in text.split()]
+
 async def speak(line, path):
     import edge_tts
     for attempt in range(3):
@@ -18,7 +22,7 @@ async def speak(line, path):
                         words.append((event['offset']/1e7,event['text']))
             if not words or not path.stat().st_size:
                 raise ValueError('Missing Emma speech or timing')
-            return words
+            return single(words)
         except Exception:
             if attempt==2: raise
             await asyncio.sleep(2**(attempt+1))
