@@ -147,6 +147,37 @@ class Series(unittest.TestCase):
             self.assertGreater(state['cooldown'],0)
             self.assertNotIn('full',state[FIRST])
 
+class Holds(unittest.TestCase):
+    def run_main(self,clock,feed):
+        """main() with every paper rejected. Returns (tried papers, state on disk after each hold)."""
+        import publish,tempfile
+        from evidence import Hold
+        from unittest.mock import MagicMock,patch
+        tried,saved=[],[]
+        def reject(r,*a):
+            tried.append(r['id']);clock[0]+=clock[1]
+            raise Hold('no')
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);(d/'r').mkdir();(d/'a').mkdir()
+            (d/'reels.json').write_text(json.dumps(dict(items=feed)))
+            (d/'youtube.json').write_text('{"posts":{}}')
+            (d/'paper-videos.json').write_text(json.dumps({FIRST:dict.fromkeys(KINDS,'v')}))
+            for x in feed:(d/'r'/(x['id']+'.json')).write_text(json.dumps(x))
+            with patch.object(publish,'SOURCE',d),patch.object(publish,'STATE',d),patch.object(publish,'LOG',d/'paper-videos.json'),patch.object(publish,'OUT',d/'films'),\
+                 patch.object(publish,'account',return_value=(MagicMock(),'u')),patch.object(publish,'recover'),patch.object(publish,'render',reject),\
+                 patch.object(publish,'save',lambda state,posts=None:saved.append(sum('after' in v for v in state.values() if isinstance(v,dict)))),\
+                 patch.object(publish.time,'time',lambda:clock[0]),patch('builtins.print'),\
+                 patch.dict(os.environ,dict(MODE='publish',GITHUB_REF='refs/heads/main',ONLY='',FORMAT='all',GITHUB_EVENT_NAME='workflow_dispatch',PACED='',YT_PER_DAY='',YT_SERIES_PAUSED='')):
+                publish.main()
+        return tried,saved
+    def test_licence_and_long_runs(self):
+        feed=[dict(id='p%02d'%i,kind='paper',w=1,added=i,lic='CC BY 4.0' if i%2 else '') for i in range(30)]
+        tried,saved=self.run_main([1798740000,900],feed)
+        self.assertEqual(tried,['p01','p03','p05'])       # no paper without a licence, and a stop after 40 minutes
+        self.assertEqual(saved,[1,2,3])                   # every hold is kept at once
+        tried,_=self.run_main([1798740000,1],feed)
+        self.assertEqual(len(tried),12)
+
 class Pacing(unittest.TestCase):
     def test_three_a_day_spread_out(self):
         from pacing import allowed,record,DAY,IST

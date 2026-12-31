@@ -11,6 +11,7 @@ LOG=STATE/'paper-videos.json'
 POSTS=STATE/'youtube.json'   # the list of the app and of the single Short job
 OUT=Path('films')
 BASE='https://www.youtube.com/watch?v='
+HOLDS,LONG=12,40*60   # held papers, or seconds, after which a run stops. The Shorts wait while it works.
 REUSE=('CC BY 4.0','CC0','CC0 1.0')   # the same licences evidence.py accepts
 MUSIC='Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/'
 
@@ -244,9 +245,8 @@ def main():
             row['review']=str(exc)[:140]
             print('::warning::Held for source review',sid,row['review'])
             deferred+=1
-            if only or deferred>=12:
-                save(state)
-                return
+            save(state)   # at once: a run that is stopped later must not try the same paper again
+            if only or deferred>=HOLDS or time.time()-now>LONG:return
             continue
         except Exception:
             if not preview:
@@ -258,7 +258,6 @@ def main():
             upload(api,path,details,state,sid,kind,legacy,entry if kind=='education' else None)
         return
     if preview:raise RuntimeError('No matching paper in feed')
-    if deferred:save(state)
     print('No eligible uploads')
 
 if __name__=='__main__':main()

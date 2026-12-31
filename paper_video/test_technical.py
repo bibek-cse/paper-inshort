@@ -13,6 +13,37 @@ class SourceTests(unittest.TestCase):
         self.assertRaises(Hold,validate,dict(row,note='90.5%'),texts)
         self.assertRaises(Hold,validate,dict(row,evidence='A completely invented quotation.'),texts)
         self.assertRaises(Hold,validate,dict(row,page=2),texts)
+    def test_quotation_is_trimmed_to_what_is_printed(self):
+        page='We train the unified detector on speech and music clips with a frozen encoder and a small head.'
+        texts=['Nothing useful here at all.',page]
+        row=dict(page=2,evidence='the unified detector on speech and music clips together',speech='word '*30,title='T',note='N')
+        got=validate(dict(row),texts)
+        self.assertEqual((got['evidence'],got['page']),('the unified detector on speech and music clips',2))
+        self.assertEqual(validate(dict(row,page=1),texts)['page'],2)
+        self.assertRaises(Hold,validate,dict(row,evidence='the unified detector on images and depth maps'),texts)
+        self.assertRaises(Hold,validate,dict(row,page=1),['Empty.',page,page])
+        self.assertRaises(Hold,validate,dict(row,note='91%'),texts)
+    def test_only_rejected_scenes_are_written_again(self):
+        import technical,itertools
+        from unittest.mock import patch
+        page='the challenge is that prior detectors handle only one audio type and fail on others. '
+        asked=[]
+        def writer(good):
+            def model(prompt,schema):
+                asked.append(list(schema['required']))
+                return {k:dict(title=k[2:],note='n',speech='word '*30,page=1,evidence=page if good(i,len(asked)) else 'an invented quotation that is printed nowhere')
+                        for i,k in enumerate(schema['required'])}
+            return model
+        r=dict(t='Paper',name='P',lines=[]);fig=dict(page=1,caption='c')
+        with patch.object(technical,'app_context',lambda r:dict(lines=[])),patch('builtins.print'):
+            with patch.object(technical,'model',writer(lambda i,n:n!=1 or i<3)):
+                story=technical.generate(r,[page],fig)
+            self.assertEqual([x['k'] for x in story][:5],['hook','problem','gap','idea','new'])
+            self.assertEqual(len(story),18)
+            self.assertEqual(asked[1],['4_idea','5_new'])
+            self.assertEqual(len(asked),5)
+            with patch.object(technical,'model',writer(lambda i,n:False)):
+                self.assertRaises(Hold,technical.generate,r,[page],fig)
     def test_publish_gate(self):
         import tempfile,json
         from pathlib import Path

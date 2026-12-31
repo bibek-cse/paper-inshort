@@ -8,6 +8,7 @@ from focus import Sheet,acts,direct,equation
 from score import score
 
 TAIL=6.0  # closing card
+TRIES=5   # the writer gets this many tries for a chapter
 
 HERE=Path(__file__).parent
 FIRST='p-2410-10238'
@@ -49,6 +50,17 @@ def excerpts(texts,query):
         if body!=text:break
     return sorted(candidates,reverse=True)
 
+def printed(quote,text,least=7):
+    """The longest run of whole words of the quotation that is printed in the text, if it has at least `least` words."""
+    words=quote.split()
+    page=[norm(w) for w in text.split()]
+    page=' '+' '.join(w for w in page if w)+' '
+    for size in range(len(words)-1,least-1,-1):
+        for at in range(len(words)-size+1):
+            part=[norm(w) for w in words[at:at+size]]
+            if all(part) and ' '+' '.join(part)+' ' in page:return ' '.join(words[at:at+size])
+    return ''
+
 def validate(row,texts):
     if not 1<=row['page']<=len(texts):raise Hold('Page citation outside PDF')
     src=texts[row['page']-1]
@@ -56,6 +68,16 @@ def validate(row,texts):
     if len(fragment)<18:raise Hold('Evidence quotation too short')
     if fragment not in norm(src):
         matches=[i for i,text in enumerate(texts) if fragment in norm(text)]
+        if not matches:
+            # The writer often copies a true quotation and adds a word at an end. Keep the part that is printed.
+            order=[row['page']-1]+[i for i in range(len(texts)) if i!=row['page']-1]
+            for i in order:
+                run=printed(row['evidence'],texts[i])
+                if run:
+                    row['evidence']=run
+                    fragment=norm(run)
+                    matches=[i] if i==order[0] else [j for j,text in enumerate(texts) if fragment in norm(text)]
+                    break
         if len(matches)!=1:raise Hold('Evidence quotation not found')
         row['page']=matches[0]+1
         src=texts[matches[0]]
@@ -96,15 +118,23 @@ Every scene must cite a single PDF page number and copy a short exact supporting
 App lines: {json.dumps(notes,ensure_ascii=False)}
 App details: {json.dumps(extra,ensure_ascii=False)[:7000]}
 PDF passages with page numbers: {json.dumps(source,ensure_ascii=False)}"""
-        for attempt in range(3):
-            try:
-                obj=model(prompt,schema)
-                batch=[dict(obj[k],k=stage) for k,stage in zip(keys,stages)]
-                verified=[validate(s,texts) for s in batch]
-                break
-            except (KeyError,ValueError,TypeError) as exc:
-                if attempt==2:raise Hold('Unable to verify generated chapter') from exc
-                prompt+=f'\nCorrect this validation problem: {str(exc)[:100]}. Copy evidence exactly.'
+        # Scenes that pass are kept. Only the rejected ones are written again, each with its own reason.
+        done,base,last={},prompt,None
+        for attempt in range(TRIES):
+            left=[k for k in keys if k not in done]
+            try:obj=model(prompt,dict(type='object',properties={k:schema['properties'][k] for k in left},required=left))
+            except ValueError as exc:last,obj=exc,{}
+            why={}
+            for k in left:
+                try:done[k]=validate(dict(obj[k],k=stages[keys.index(k)]),texts)
+                except (KeyError,ValueError,TypeError) as exc:
+                    last=exc
+                    why[k]=str(exc)[:100]
+            if len(done)==len(keys):break
+            print('Writer',stages[0],'attempt',attempt+1,'kept',len(done),'of',len(keys),why)
+            prompt=base+f'\nWrite only these scenes now: {list(why)}. The last versions were rejected: {json.dumps(why)}. Copy evidence word for word from one passage. Leave out every number that is not on the cited page.'
+        else:raise Hold('Unable to verify generated chapter') from last
+        verified=[done[k] for k in keys]
         story.extend(verified)
     return story
 
