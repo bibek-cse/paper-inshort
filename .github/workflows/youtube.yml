@@ -24,7 +24,7 @@ jobs:
       OWN_LLM: ${{ secrets.LLM_BASE_URL != '' }}
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-      YT_PER_DAY: ${{ vars.YT_PER_DAY }}
+      YT_PER_DAY: ${{ vars.YT_PER_DAY || '3' }}   # the paper series needs six of the ten uploads of a day
       TRIAL: ${{ inputs.trial || '0' }}
       ONLY: ${{ inputs.only }}
     steps:

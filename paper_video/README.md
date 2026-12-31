@@ -30,7 +30,7 @@ Open Actions → PaperInShort · three videos per paper → Run workflow on main
 
 ## Daily targets
 
-Days follow Asia/Kolkata. The series posts at most 1 paper set (3 public uploads) a day, about one every eight hours, and never more than 3 in any 24 hours. The single Short job has its own limit of five. To post more, raise `MAXIMUM` in `pacing.py`: then a day that meets its target raises the next one by one set. A quota response pauses the series for 3 hours, because YouTube counts uploads over a rolling 24 hours and places free up one by one. A completed set is counted when its teaser is uploaded. Incomplete sets are prioritized. Only the first three full videos per rolling day request subscriber notifications. YouTube controls actual delivery, eligibility and account limits.
+Days follow Asia/Kolkata. The series posts at most 2 paper sets (6 public uploads) a day, about one every four hours, and never more than 6 in any 24 hours. The single Short job posts at most 3 a day (`YT_PER_DAY` in youtube.yml). Together that is 9: YouTube refused the 11th upload in 24 hours on 29 and 30 December 2026. A quota response pauses the series for 3 hours, because YouTube counts uploads over a rolling 24 hours and places free up one by one. A completed set is counted when its teaser is uploaded. Incomplete sets are prioritized. Only the first three full videos per rolling day request subscriber notifications. YouTube controls actual delivery, eligibility and account limits.
 
 GitHub skips many scheduled runs, so the Clock workflow starts the series when its last run is an hour old. These runs keep to the same timetable.
 

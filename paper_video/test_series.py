@@ -179,7 +179,7 @@ class Holds(unittest.TestCase):
         self.assertEqual(len(tried),12)
 
 class Pacing(unittest.TestCase):
-    def test_three_a_day_spread_out(self):
+    def test_six_a_day_spread_out(self):
         from pacing import allowed,record,DAY,IST
         from datetime import datetime
         from unittest.mock import patch
@@ -193,15 +193,21 @@ class Pacing(unittest.TestCase):
                     if allowed(state,now)[0]:
                         record(state,str(day)+str(len(hours)//3),KINDS[len(hours)%3],now)
                         hours.append(hour)
-                self.assertEqual(hours,[0,8,16])
+                self.assertEqual(hours,[0,4,8,12,16,20])
                 self.assertFalse(allowed(state,now,False)[0])
     def test_old_target_shrinks_today(self):
         from pacing import allowed,daily,IST
         from datetime import datetime
         now=int(datetime(2027,1,1,22,0,tzinfo=IST).timestamp())
-        state={'daily':dict(date='2027-01-01',target=4,finished=[],uploads=3)}
+        state={'daily':dict(date='2027-01-01',target=4,finished=[],uploads=6)}
         self.assertFalse(allowed(state,now)[0])
-        self.assertEqual(daily(state,now)['target'],1)
+        self.assertEqual(daily(state,now)['target'],2)
+    def test_both_jobs_fit_the_limit_of_youtube(self):
+        import re
+        from pacing import MAXIMUM
+        text=(Path(__file__).parents[1]/'.github/workflows/youtube.yml').read_text()
+        shorts=int(re.search(r"YT_PER_DAY \|\| '(\d+)'",text)[1])
+        self.assertLessEqual(MAXIMUM*3+shorts,10)
     def test_clock_is_paced(self):
         from pacing import paced
         from unittest.mock import patch
@@ -214,7 +220,7 @@ class Pacing(unittest.TestCase):
         d.update(limited=True)
         state['cooldown']=100100
         self.assertFalse(allowed(state,100010)[0])
-        self.assertEqual(daily(state,100000+DAY)['target'],1)
+        self.assertEqual(daily(state,100000+DAY)['target'],2)
     def test_pause_and_rolling(self):
         from pacing import allowed
         from unittest.mock import patch
@@ -228,7 +234,7 @@ class Pacing(unittest.TestCase):
         record(state,'paper','full',100000)
         record(state,'paper','education',100001)
         self.assertFalse(state['daily']['finished'])
-        self.assertEqual(daily(state,100000+DAY)['target'],1)
+        self.assertEqual(daily(state,100000+DAY)['target'],2)
 
 if __name__=='__main__':unittest.main()
 

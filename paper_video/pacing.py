@@ -6,7 +6,7 @@ import json, os, time
 IST = timezone(timedelta(hours=5, minutes=30))
 DAY = 86400
 RETRY = 3*3600   # YouTube counts uploads over a rolling 24 hours, so places free up one by one. A full day of rest misses them.
-MINIMUM, MAXIMUM = 1, 1   # paper sets a day, three videos each: 3 public uploads. Raise MAXIMUM to let good days grow.
+MINIMUM, MAXIMUM = 2, 2   # paper sets a day, three videos each: at most 6 public uploads. With the 3 of the single Short job that is 9, and YouTube refuses the 11th in 24 hours.
 
 def paced():
     """Runs of the timetable and of Clock spread the uploads over the day. A run started by hand does not wait for its hour."""
