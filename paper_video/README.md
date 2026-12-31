@@ -28,7 +28,7 @@ Open Actions → PaperInShort · three videos per paper → Run workflow on main
 
 ## Daily targets
 
-Days follow Asia/Kolkata. The series posts at most 1 paper set (3 public uploads) a day, about one every eight hours, and never more than 3 in any 24 hours. The single Short job has its own limit of five. To post more, raise `MAXIMUM` in `pacing.py`: then a day that meets its target raises the next one by one set. A quota response pauses the series for 24 hours. A completed set is counted when its teaser is uploaded. Incomplete sets are prioritized. Only the first three full videos per rolling day request subscriber notifications. YouTube controls actual delivery, eligibility and account limits.
+Days follow Asia/Kolkata. The series posts at most 1 paper set (3 public uploads) a day, about one every eight hours, and never more than 3 in any 24 hours. The single Short job has its own limit of five. To post more, raise `MAXIMUM` in `pacing.py`: then a day that meets its target raises the next one by one set. A quota response pauses the series for 3 hours, because YouTube counts uploads over a rolling 24 hours and places free up one by one. A completed set is counted when its teaser is uploaded. Incomplete sets are prioritized. Only the first three full videos per rolling day request subscriber notifications. YouTube controls actual delivery, eligibility and account limits.
 
 GitHub skips many scheduled runs, so the Clock workflow starts the series when its last run is an hour old. These runs keep to the same timetable.
 
@@ -38,6 +38,6 @@ A new upload uses the existing channel connection and checks the exact channel I
 
 ## Recovery
 
-The youtube branch stores paper-videos.json alongside the previous youtube.json. Each paper has separate full, education and teaser video IDs. A pending marker is pushed before uploading. If a run stops after an upload, the next run checks the last 50 uploads for its unique description marker. If no match is found it leaves that paper on hold for review. Check Studio before clearing any pending entry. A quota response pauses the queue for 24 hours and leaves the format unposted. Failed renders defer that paper for one day.
+The youtube branch stores paper-videos.json alongside the previous youtube.json. Each paper has separate full, education and teaser video IDs. A pending marker is pushed before uploading. If a run stops after an upload, the next run checks the last 50 uploads for its unique description marker. If no match is found it leaves that paper on hold for review. Check Studio before clearing any pending entry. A quota response pauses the queue for 3 hours and leaves the format unposted. Failed renders defer that paper for one day.
 
 Run python paper_video/test_series.py for local queue tests. Use the preview workflow for a full media check.

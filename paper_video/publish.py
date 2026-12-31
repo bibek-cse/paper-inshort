@@ -1,7 +1,7 @@
 """Persistent per-format queue. One new public upload per scheduled slot."""
 import json,os,re,subprocess,sys,time
 from pathlib import Path
-from pacing import DAY,allowed,daily,paced,record,report
+from pacing import DAY,RETRY,allowed,daily,paced,record,report
 from render import FIRST,KINDS,ROOT,original,render,discover
 
 CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
@@ -11,6 +11,7 @@ LOG=STATE/'paper-videos.json'
 POSTS=STATE/'youtube.json'   # the list of the app and of the single Short job
 OUT=Path('films')
 BASE='https://www.youtube.com/watch?v='
+REUSE=('CC BY 4.0','CC0','CC0 1.0')   # the same licences evidence.py accepts
 MUSIC='Music: Sneaky Snitch by Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/'
 
 def save(state,posts=None):
@@ -157,7 +158,7 @@ def upload(api,path,details,state,sid,kind,legacy=None,entry=None):
         if any(code in e.content for code in [b'uploadLimitExceeded',b'quotaExceeded',b'dailyLimitExceeded']):
             del row['pending']
             now=int(time.time())
-            state['cooldown']=now+DAY
+            state['cooldown']=now+RETRY
             daily(state,now)['limited']=True
             report(state,now)
             save(state)
@@ -204,6 +205,7 @@ def main():
     from evidence import Hold
     deferred=0
     for sid,kind in queue(items,state,legacy,now,only):
+        if kind=='full' and not only and entries[sid].get('lic') not in REUSE:continue   # its figures may not be shown: no slot and no hold for it
         row=state.setdefault(sid,{})
         if not preview and kind!='full':
             remote=api.videos().list(part='status,snippet',id=row['full']).execute()['items']
