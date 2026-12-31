@@ -56,11 +56,11 @@ def queue(items,state,legacy,now,only=''):
                 break
 
 def verify_full(r,path,duration):
-    """Never publish an app-only cut or an unrelated paper as the full video."""
-    from technical import SECTIONS,VOICE
+    """Never publish a cut without the core of the paper, or an unrelated paper, as the full video."""
+    from technical import CORE,LEAST,VOICE
     from evidence import Hold,pdf_source
     story=path.with_suffix('.story.json')
-    if not story.is_file() or duration<180:
+    if not story.is_file() or duration<LEAST[1]:
         raise Hold('Missing technical video or story')
     doc=json.loads(story.read_text())
     meta=r.get('technical',{})
@@ -69,7 +69,7 @@ def verify_full(r,path,duration):
     if doc.get('pdf')!=pdf_source(r) or doc.get('voice')!=VOICE or not doc.get('chapters'):
         raise Hold('Check source, narration and chapters')
     scenes=doc.get('scenes',[])
-    if not set(SECTIONS).issubset({x.get('k') for x in scenes}):
+    if not set(CORE).issubset({x.get('k') for x in scenes}):
         raise Hold('Missing technical chapter')
     if not doc.get('figure') or not doc.get('page') or not any(
         s.get('k')=='arch' and s.get('visual')=='architecture'
