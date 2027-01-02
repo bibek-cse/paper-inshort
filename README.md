@@ -1,0 +1,1 @@
+Architecture diagrams of papers: links, names and places of their parts, and short explanations for PaperInShort. Written by the workflow "Architecture atlas" on main. © 2026 Bibek (bibek-cse), all rights reserved. Diagrams and quotes belong to the papers and are linked.
