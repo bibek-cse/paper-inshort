@@ -52,7 +52,7 @@ def regions(doc,scenes,fig):
                 at('table',area)
 
 def prepare(r,out):
-    """Script, Emma narration and the shot list for the documentary edit."""
+    """Script, narration and the shot list for the documentary edit."""
     from cinema import edit
     with document(r) as doc:
         scenes,fig=build(r,doc)
@@ -80,7 +80,7 @@ def prepare(r,out):
         if not chapters or int(row['at'])-chapters[-1][0]>=12 and row['title']!=chapters[-1][1]:
             chapters.append((int(row['at']),row['title']))
     if rows[-1]['until']-chapters[-1][0]<10:chapters.pop()
-    r['technical']=dict(pdf=pdf_source(r),voice=VOICE,figure=fig['number'],page=fig['page'],music=music,
+    r['technical']=dict(pdf=pdf_source(r),voice=VOICE,figure=fig['number'],page=fig['page'],music=music,own=sum(row['own'] for row in rows),
         chapters='\n'.join(f'{t//60:02d}:{t%60:02d} {title}' for t,title in chapters))
     cuts=[{k:s.get(k) for k in ('start','end','act','kind','page','box','facts')}|{'marks':len(s['marks'])} for s in shots]
     out.with_suffix('.story.json').write_text(json.dumps(dict(**r['technical'],scenes=[{k:v for k,v in s.items() if k!='region'} for s in scenes],

@@ -1,0 +1,54 @@
+name: Voice trial
+# Only on the my-voice branch: a short and a full video with an open audiobook clip (LibriSpeech, CC BY 4.0) in place of the secret. Nothing is published, no sound is kept.
+on: {push: {branches: [my-voice]}}
+permissions: {contents: read}
+env: {PYTHONUNBUFFERED: '1', NIS_DIR: '${{ github.workspace }}/nis', NIS_ONLINE_SPEECH: '1', VOICE_APART: '1', MUSIC_DIR: nis/assets/music, MODE: preview, FORMAT: full, ONLY: p-2410-10238, OWN_LLM: 'true', SHORT: p-2612-27098}
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy: {fail-fast: false, matrix: {what: [short, full]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {repository: bibek-cse/NewsInShorts, ref: 5fda2cdf78d68594e0f3adc0aab32eef9c528f0e, path: nis, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: reels, path: reels-out, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: atlas, path: atlas-in, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: youtube, path: yt-state, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: rm -rf reels-out/.git yt-state/.git; pip install -q cryptography && python .github/open.py
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg tesseract-ocr libcairo2 fonts-dejavu-core libegl1 libgl1
+          pip install -q beautifulsoup4 lxml httpx numpy soundfile PyYAML num2words "edge-tts>=7.2,<8" opencv-python-headless cairosvg pymupdf skia-python fonttools brotli google-api-python-client google-auth playwright
+          python -m playwright install --with-deps chromium
+          (cd nis && bash .github/setup_voice.sh always)
+      - name: Stand-in sample
+        run: |
+          cat > /tmp/sample.py <<'P'
+          import base64, subprocess, librosa, numpy as np, perth
+          a, _ = librosa.load(librosa.ex("libri1"), sr=24000)
+          a = np.asarray(perth.PerthImplicitWatermarker().apply_watermark(a[:240000], sample_rate=24000), np.float32)
+          o = subprocess.run(["ffmpeg","-v","error","-f","f32le","-ar","24000","-ac","1","-i","-","-c:a","libopus","-b:a","23k","-vbr","off","-f","ogg","-"], input=a.astype("<f4").tobytes(), stdout=subprocess.PIPE, check=True).stdout
+          b = base64.b64encode(o).decode(); open("/tmp/sample.txt","w").write(f"NIS1:{len(b)}:{b}")
+          P
+          ~/voice-env/bin/python /tmp/sample.py
+      - if: matrix.what == 'short'
+        name: Tests, plan, record, film
+        run: |
+          python scripts/test_reels.py | tail -1; python scripts/test_youtube.py | tail -2
+          python scripts/reels/make.py mix-plan --out reels-out --state yt-state --machines 3 --each 8
+          VOICE_REFERENCE="$(cat /tmp/sample.txt)" python scripts/reels/make.py mix --out reels-out --ids $SHORT --minutes 60
+          python -c "import json; r=json.load(open('reels-out/r/$SHORT.json')); print('RESULT', r['au_']['en']['mine'], r['snd'], r['au_']['en']['d'])"
+          python scripts/youtube/post.py trial --reels reels-out --state yt-state --atlas atlas-in --only $SHORT --most 1
+          grep -n "Voice by\|Synthetic" films/words.md; ls -la films
+      - if: matrix.what == 'full'
+        name: The full video
+        run: |
+          VOICE_REFERENCE="$(cat /tmp/sample.txt)" python paper_video/publish.py
+          python -c "import json; d=json.load(open('films/$ONLY-full.json')); s=json.load(open('films/$ONLY-full.story.json')); print('RESULT', s['own'], len(s['scenes']), d.get('own'), [l for l in d['description'].split('\n') if 'Voice by' in l])"

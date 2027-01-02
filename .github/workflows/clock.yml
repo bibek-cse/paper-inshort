@@ -29,6 +29,7 @@ jobs:
           done <<'LIST'
           reels.yml 2
           stories.yml 3
+          my-voice.yml 3
           youtube.yml 3
           paper-series.yml 1 -f inputs[mode]=publish -f inputs[paced]=true
           jobs.yml 14

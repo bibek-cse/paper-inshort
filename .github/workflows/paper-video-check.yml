@@ -21,3 +21,4 @@ jobs:
       - run: python paper_video/test_series.py
       - run: python paper_video/test_technical.py
       - run: python paper_video/test_documentary.py
+      - run: sudo apt-get install -yqq ffmpeg && python paper_video/test_myvoice.py
