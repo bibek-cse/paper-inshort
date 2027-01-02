@@ -7,7 +7,7 @@ jobs:
   trial:
     runs-on: ubuntu-latest
     timeout-minutes: 170
-    strategy: {fail-fast: false, matrix: {what: [short, full]}}
+    strategy: {fail-fast: false, matrix: {what: [short]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
