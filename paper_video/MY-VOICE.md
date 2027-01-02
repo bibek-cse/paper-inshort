@@ -12,7 +12,7 @@ The full videos and the Shorts can be read by two people: the owner of the chann
 | Limits | Diya |
 | Last line | Owner |
 
-A paper that leaves a part out, or a full video with more parts, keeps alternating in the same way. In a full video he reads at most 340 words, because one minute of his voice takes about a quarter of an hour to make.
+A paper that leaves a part out, or a full video with more parts, keeps alternating in the same way. In a full video he reads about 450 words, because one minute of his voice takes about a quarter of an hour to make.
 
 ## Switch it on
 

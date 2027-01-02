@@ -41,8 +41,9 @@ jobs:
       - if: matrix.what == 'short'
         name: Tests, plan, record, film
         run: |
-          python scripts/test_reels.py | tail -1; python scripts/test_youtube.py | tail -2
-          python scripts/reels/make.py mix-plan --out reels-out --state yt-state --machines 3 --each 8
+          set -o pipefail; VOICE_APART= python scripts/test_reels.py | tail -1; python scripts/test_youtube.py | tail -2
+          GITHUB_OUTPUT=/tmp/plan python scripts/reels/make.py mix-plan --out reels-out --state yt-state --machines 3 --each 8; cat /tmp/plan
+          SHORT=$(sed -n 's/^shares=\["\([^,"]*\).*/\1/p' /tmp/plan); echo "RESULT short $SHORT"
           VOICE_REFERENCE="$(cat /tmp/sample.txt)" python scripts/reels/make.py mix --out reels-out --ids $SHORT --minutes 60
           python -c "import json; r=json.load(open('reels-out/r/$SHORT.json')); print('RESULT', r['au_']['en']['mine'], r['snd'], r['au_']['en']['d'])"
           python scripts/youtube/post.py trial --reels reels-out --state yt-state --atlas atlas-in --only $SHORT --most 1

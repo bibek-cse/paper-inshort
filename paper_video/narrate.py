@@ -4,7 +4,7 @@ from pathlib import Path
 import myvoice
 
 VOICE = 'en-US-EmmaMultilingualNeural'
-MOST, MINUTES = 340, 45   # words he reads in one film, and the longest time his voice may take. One minute of it takes about a quarter of an hour.
+MOST, MINUTES = 450, 50   # words he reads in one film, and the longest time his voice may take. One minute of it takes about a quarter of an hour.
 
 def single(events):
     """One entry for every word. The voice sometimes reports two words as one, like '95.58% Macro-F1'."""

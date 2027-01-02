@@ -18,7 +18,7 @@ class Voices(unittest.TestCase):
 
     def test_a_long_film_has_a_limit(self):
         sizes = [20] * len(SHORT); his = myvoice.turns(SHORT, sizes, 100)
-        self.assertEqual(his, [0, 1, 16, 17, 19])
+        self.assertEqual(his, [0, 6, 16, 17, 19])
 
     def test_the_sample_leaves_the_environment(self):
         code = "import myvoice, os; print(myvoice.SAMPLE, 'VOICE_REFERENCE' in os.environ)"

@@ -14,7 +14,7 @@ PART = {k: part for part, kinds in dict(open='hook abs', problem='problem gap', 
 
 def turns(kinds, sizes=None, most=None):
     """The lines he reads: he opens the video, then every second part is his, and so is the last line.
-    With `most`, his longest parts go to Diya until the rest has at most that many words."""
+    With `most`, Diya takes over sooner in his longest parts, until he has about that many words."""
     parts = []
     for i, k in enumerate(kinds):
         name = PART.get(k, k)
@@ -23,7 +23,7 @@ def turns(kinds, sizes=None, most=None):
     his = [list(rows) for _, rows in parts[::2]]
     if not his: return []
     size = lambda rows: sum(sizes[i] for i in rows)
-    while most and len(his) > 1 and size(sum(his, [])) > most: his.remove(max(his[1:], key=size))
+    while most and size(sum(his, [])) > most and len(big := max(his, key=size)) > 1: big.pop()
     return sorted({*sum(his, []), len(kinds) - 1})
 
 
