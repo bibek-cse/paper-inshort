@@ -1,0 +1,75 @@
+name: My voice
+# Records finished shorts again with two voices: the owner's own, from the secret VOICE_REFERENCE, and Diya's. The next ones for YouTube come first.
+# Without the secret nothing happens. How it works: paper_video/MY-VOICE.md
+on:
+  schedule:
+    - cron: '27 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: my-voice
+  cancel-in-progress: false
+env:
+  PYTHONUNBUFFERED: '1'
+  NIS_REF: 5fda2cdf78d68594e0f3adc0aab32eef9c528f0e      # the version of the voice code; raise it to follow NewsInShorts
+  NIS_DIR: ${{ github.workspace }}/nis
+  NIS_ONLINE_SPEECH: '1'
+  VOICE_APART: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_VOICE: ${{ secrets.VOICE_REFERENCE != '' }}
+    outputs:
+      shares: ${{ steps.plan.outputs.shares }}
+      left: ${{ steps.plan.outputs.left }}
+    steps:
+      - if: env.HAS_VOICE != 'true'
+        run: echo "::notice::The secret VOICE_REFERENCE is missing, so Diya reads everything. See paper_video/MY-VOICE.md"
+      - if: env.HAS_VOICE == 'true'
+        uses: actions/checkout@v4
+      - if: env.HAS_VOICE == 'true'
+        uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        if: env.HAS_VOICE == 'true'
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - id: plan
+        if: env.HAS_VOICE == 'true'
+        run: |
+          pip install -q beautifulsoup4 lxml httpx numpy opencv-python-headless google-api-python-client google-auth playwright
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch reels "$url" reels-out
+          git clone -q --depth 1 --branch youtube "$url" yt-state
+          python scripts/reels/make.py mix-plan --out reels-out --state yt-state --machines 3 --each 8
+  record:
+    needs: plan
+    if: needs.plan.outputs.left != '0' && needs.plan.outputs.left != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        ids: ${{ fromJSON(needs.plan.outputs.shares) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: bibek-cse/NewsInShorts, ref: '${{ env.NIS_REF }}', path: nis, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Open the encrypted code
+        env: {CODE_SECRET: '${{ secrets.YT_CLIENT_SECRET }}'}
+        run: pip install -q cryptography && python .github/open.py
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg tesseract-ocr libcairo2
+          pip install -q beautifulsoup4 lxml httpx numpy soundfile PyYAML num2words "edge-tts>=7.2,<8" opencv-python-headless cairosvg pymupdf
+          cd nis && bash .github/setup_voice.sh always
+      - name: Record with both voices
+        env: {IDS: '${{ matrix.ids }}', VOICE_REFERENCE: '${{ secrets.VOICE_REFERENCE }}'}          # only this step gets the sample
+        run: |
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch reels "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" reels-out
+          python scripts/reels/make.py mix --out reels-out --ids "$IDS" --minutes 130

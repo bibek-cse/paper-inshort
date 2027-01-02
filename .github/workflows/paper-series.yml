@@ -33,7 +33,7 @@ jobs:
   series:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 200
     env:
       MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'preview' }}
       ONLY: ${{ inputs.only || '' }}
@@ -45,6 +45,8 @@ jobs:
       YT_PER_DAY: ${{ vars.YT_PER_DAY }}
       YT_SERIES_PAUSED: ${{ vars.YT_SERIES_PAUSED }}
       MUSIC_DIR: nis/assets/music
+      NIS_DIR: ${{ github.workspace }}/nis
+      HAS_VOICE: ${{ secrets.VOICE_REFERENCE != '' }}      # paper_video/MY-VOICE.md
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -92,15 +94,19 @@ jobs:
         continue-on-error: true
         with:
           repository: bibek-cse/NewsInShorts
+          ref: 5fda2cdf78d68594e0f3adc0aab32eef9c528f0e
           path: nis
           persist-credentials: false
-          sparse-checkout: assets/music
       - uses: actions/checkout@v4
         if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
         with:
           ref: yt-login
           path: yt-login
           persist-credentials: false
+      - name: Install the owner's voice
+        if: env.HAS_VOICE == 'true' && github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
+        continue-on-error: true          # without it Diya reads everything
+        run: pip install -q soundfile PyYAML num2words && cd nis && bash .github/setup_voice.sh always
       - name: Load existing uploader
         if: github.event_name != 'push' && (env.MODE == 'preview' || steps.gate.outputs.ready == 'true')
         env:
@@ -111,6 +117,7 @@ jobs:
         env:
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'http://localhost:11434/v1' }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY || 'local' }}
+          VOICE_REFERENCE: ${{ secrets.VOICE_REFERENCE }}
         run: python paper_video/publish.py
       - name: Publish next missing format
         if: env.MODE == 'publish' && steps.gate.outputs.ready == 'true'
@@ -119,6 +126,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'http://localhost:11434/v1' }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY || 'local' }}
+          VOICE_REFERENCE: ${{ secrets.VOICE_REFERENCE }}
         run: python paper_video/publish.py
       - uses: actions/upload-artifact@v4
         if: env.MODE == 'preview' && github.event_name != 'push'
