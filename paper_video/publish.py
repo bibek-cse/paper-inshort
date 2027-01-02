@@ -2,6 +2,7 @@
 import json,os,re,subprocess,sys,time
 from pathlib import Path
 from pacing import DAY,RETRY,allowed,daily,paced,record,report
+import myvoice   # first: takes the voice sample out of the environment
 from render import FIRST,KINDS,ROOT,original,render,discover
 
 CHANNEL='UCDFJlNWVwFaiMCMAC1nMenQ'
@@ -101,8 +102,10 @@ def metadata(r,kind,full,fig,example=None):
            'Narrated by Emma (synthetic voice) · PaperInShort'+('. '+MUSIC if (r.get('technical') or {}).get('music') else '') if kind=='full' else 'Edited PaperInShort narration. '+MUSIC,
            '#PaperInShort #AIResearch'+(' #Shorts' if kind!='full' else ''),
            'PaperInShort/'+r['id']+'/'+kind]
+    own=bool((r.get('technical') or {}).get('own') if kind=='full' else r.get('au_',{}).get('en',{}).get('mine'))
+    if own:text[-3]=text[-3].replace('Narrated by Emma (synthetic voice) · PaperInShort',myvoice.CREDIT).replace('Edited PaperInShort narration.',myvoice.CREDIT+'.')
     clean=lambda s:re.sub(r'[<>\x00-\x09]','',s)
-    return dict(title=clean(title)[:99],description=clean('\n\n'.join(filter(None,text)))[:4500],categoryId='27',defaultLanguage='en',tags=[clean(name)[:60],'PaperInShort','AI research','paper explained'])
+    return dict(title=clean(title)[:99],description=clean('\n\n'.join(filter(None,text)))[:4500],categoryId='27',defaultLanguage='en',tags=[clean(name)[:60],'PaperInShort','AI research','paper explained'],**({'own':True} if own else {}))
 
 def account():
     sys.path.insert(0,str(ROOT/'scripts/youtube'))
@@ -139,9 +142,10 @@ def upload(api,path,details,state,sid,kind,legacy=None,entry=None):
     from googleapiclient.errors import HttpError
     row=state[sid]
     details=dict(details)
-    world=details.pop('world',None)
+    world,own=details.pop('world',None),details.pop('own',False)
     status={'privacyStatus':'public','selfDeclaredMadeForKids':False}
     if entry:status.update(containsSyntheticMedia=True,embeddable=True)
+    if own:status['containsSyntheticMedia']=True   # a cloned voice is declared
     body={'snippet':details,'status':status}
     if world:body['localizations']=world
     media=MediaFileUpload(str(path),mimetype='video/mp4',resumable=True,chunksize=8*1024*1024)
