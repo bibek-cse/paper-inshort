@@ -1,0 +1,593 @@
+{
+ "posts": {
+  "app-1": {
+   "at": 1798523986,
+   "title": "How do you keep up with new AI papers?",
+   "dom": "app",
+   "q": "Which topic should we explain next?",
+   "vid": "4tWgH_gd5U8",
+   "qv": 4,
+   "cover": 1,
+   "views": 35,
+   "likes": 2,
+   "said": 0
+  },
+  "p-2604-15862": {
+   "at": 1798532024,
+   "title": "3D scenes: How to hide secret data inside them?",
+   "dom": "watermark",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a 3D scene to hide your private data?",
+   "qv": 4,
+   "vid": "yvsHXeRjhs4",
+   "cover": 1,
+   "views": 27,
+   "likes": 2,
+   "said": 0
+  },
+  "p-2602-14098": {
+   "at": 0,
+   "title": "How does ForgeryVCR detect fake images using visual maps?",
+   "dom": "forensics",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a photo of a person on social media?",
+   "qv": 2,
+   "gone": "FYnPmDyXBoo"
+  },
+  "p-2608-29021": {
+   "at": 1798560092,
+   "title": "Can a single system detect fake music, singing, and speech?",
+   "dom": "voice",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a voice recording from a phone call?",
+   "qv": 4,
+   "vid": "Xoz5E-LeX2w",
+   "cover": 1,
+   "views": 13,
+   "likes": 3,
+   "said": 0
+  },
+  "p-2608-26544": {
+   "at": 1798616819,
+   "title": "How does Chart2SVG turn images into code?",
+   "dom": "cv",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a chart generated entirely by an AI?",
+   "qv": 4,
+   "vid": "0PWfm6ucM-g",
+   "cover": 1,
+   "views": 8,
+   "likes": 1,
+   "said": 0
+  },
+  "p-2607-24665": {
+   "at": 1798632561,
+   "title": "How does MMOE improve diffusion transformers?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Could you use AI to generate a realistic map of your city?",
+   "qv": 4,
+   "vid": "7Q1tpqC6_8I",
+   "cover": 1,
+   "views": 5,
+   "likes": 0,
+   "said": 0
+  },
+  "p-2612-44439": {
+   "at": 1798648075,
+   "title": "How does Crumble map 3D movements?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a robot to move objects in your home?",
+   "qv": 4,
+   "vid": "fXVn-jjW6iQ",
+   "cover": 1,
+   "views": 9,
+   "likes": 1,
+   "said": 0
+  },
+  "p-2612-44721": {
+   "at": 1798668862,
+   "title": "Can AI handle real-time interruptions?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a robot to handle your daily phone calls?",
+   "qv": 4,
+   "vid": "MT9C7UEkRjs",
+   "cover": 1,
+   "views": 12,
+   "likes": 1,
+   "said": 0
+  },
+  "p-2612-42665": {
+   "at": 1798684624,
+   "title": "How does FileMem find hidden details?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a computer to organize your personal files?",
+   "qv": 4,
+   "vid": "Guue_AOW7PQ",
+   "cover": 1,
+   "views": 5,
+   "likes": 0,
+   "said": 0
+  },
+  "p-2612-45409": {
+   "at": 1798700405,
+   "title": "How does YiMu generate live video from text?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a digital human to give you medical advice?",
+   "qv": 4,
+   "vid": "qOVO-yMY_UM",
+   "cover": 1,
+   "views": 7,
+   "likes": 1,
+   "said": 0
+  },
+  "p-2612-42213": {
+   "at": 1798721679,
+   "title": "How does TerraWeld turn flickering images into 3D worlds?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a 3D map created entirely by AI?",
+   "qv": 4,
+   "vid": "q_rMx5Smxn4",
+   "cover": 1
+  },
+  "a-arcface": {
+   "at": 1798735654,
+   "title": "Face recognition: How does ArcFace work?",
+   "dom": "classic",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a face scan to unlock your front door?",
+   "qv": 4,
+   "vid": "SPgkB3D2VPo",
+   "cover": 1
+  },
+  "p-2612-44936": {
+   "at": 1798755960,
+   "title": "Coding agents: How does SWE-Xplorer find software fixes?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you let an AI write all of your computer code?",
+   "qv": 4,
+   "vid": "TBYfK16EiVE",
+   "cover": 1
+  },
+  "p-2505-04616": {
+   "at": 1798770883,
+   "title": "How does FarSight recognize people at range?",
+   "dom": "face",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you feel safe walking in a city with drone surveillance?",
+   "qv": 4,
+   "vid": "A2JIWjHIjws",
+   "cover": 1
+  },
+  "a-detr": {
+   "at": 1798790888,
+   "title": "How does DETR detect objects without anchors?",
+   "dom": "classic",
+   "fig": "CC0",
+   "arch": 1,
+   "q": "Would you trust a robot to identify objects in your home?",
+   "qv": 4,
+   "vid": "vf0oyG7Q8Wk",
+   "cover": 1
+  },
+  "d-10-1145-3767308-3835569": {
+   "at": 1798804859,
+   "title": "Does DTRNet detect fake characters in Chinese handwriting?",
+   "dom": "document",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a computer to grade your handwritten homework?",
+   "qv": 4,
+   "vid": "j4UemFhyq8c",
+   "cover": 1
+  },
+  "a-mae": {
+   "at": 1798819465,
+   "title": "How does a Masked Autoencoder (MAE) learn image features?",
+   "dom": "classic",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a medical scan generated by an AI?",
+   "qv": 4,
+   "vid": "iOmt7P_RjQE",
+   "cover": 1
+  },
+  "p-2211-10578": {
+   "title": "How does ABINet++ read blurry text?",
+   "dom": "document",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a computer to read your handwritten notes?",
+   "qv": 4,
+   "vid": "uiBL8uNTqQc",
+   "at": 1798787111,
+   "cover": 1
+  },
+  "p-2612-48479": {
+   "at": 1798874247,
+   "title": "Better images with smaller models?",
+   "dom": "architecture",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust an AI to generate a realistic photo of a person?",
+   "qv": 4,
+   "vid": "6nknncI2TRI",
+   "cover": 1
+  },
+  "d-10-1145-3767308-3838668": {
+   "at": 1798892452,
+   "title": "Can AI detect fake security camera footage?",
+   "dom": "deepfake",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a security camera's footage as evidence?",
+   "qv": 4,
+   "vid": "_Rvr_aXvamc",
+   "cover": 1
+  },
+  "d-10-1109-cvpr54509-2026-00167": {
+   "at": 1798906641,
+   "title": "How does MMGait use 5 different sensors?",
+   "dom": "biometrics",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Would you trust a camera to identify you in a rainstorm?",
+   "qv": 4,
+   "vid": "VgihpiKz6Us",
+   "cover": 1
+  },
+  "p-2612-22041": {
+   "at": 1798962970,
+   "title": "How does DecepTIV improve deepfake detection?",
+   "dom": "deepfake",
+   "fig": "CC BY 4.0",
+   "arch": 1,
+   "q": "Could you tell if a news clip shows a real event?",
+   "qv": 4,
+   "vid": "BZARANCjwfw",
+   "cover": 1
+  },
+  "d-10-1109-cvpr54509-2026-01989": {
+   "at": 1798978398,
+   "title": "Can AI tell a fake face from a real one?",
+   "dom": "deepfake",
+   "fig": "CC0",
+   "arch": 1,
+   "q": "Could you tell if a photo of a person is fake?",
+   "qv": 4,
+   "vid": "vbKQ_iSlA7E",
+   "cover": 1
+  }
+ },
+ "brand": 4,
+ "lists": {
+  "architecture": "PLRvk9jbACGmI",
+  "cv": "PLF4MWnPANO1g",
+  "deepfake": "PLaIFZVqLMJUc",
+  "classic": "PLeznz8L4rH5Q",
+  "watermark": "PLE6_ca1unxhs",
+  "forensics": "PLRuljQdGWasc",
+  "voice": "PLVOjGUlNKygM",
+  "face": "PLIrg_SmhY1fs"
+ },
+ "trailer": "4tWgH_gd5U8",
+ "home": {
+  "id": "UCDFJlNWVwFaiMCMAC1nMenQ.jNQXAC9IVRw",
+  "lists": [
+   "PLeznz8L4rH5Q",
+   "PLaIFZVqLMJUc",
+   "PLVOjGUlNKygM",
+   "PLE6_ca1unxhs",
+   "PLRuljQdGWasc",
+   "PLIrg_SmhY1fs",
+   "PLF4MWnPANO1g",
+   "PLRvk9jbACGmI"
+  ]
+ },
+ "lic": {
+  "2503.20644": [
+   "",
+   1798525542
+  ],
+  "2605.09976": [
+   "",
+   1798525546
+  ],
+  "2604.15862": [
+   "CC BY 4.0",
+   1798525549
+  ],
+  "a-transformer": [
+   "",
+   1798525552
+  ],
+  "2506.06858": [
+   "",
+   1798525555
+  ],
+  "2612.06614": [
+   "",
+   1798525558
+  ],
+  "2602.14098": [
+   "CC BY 4.0",
+   1798525561
+  ],
+  "2608.29021": [
+   "CC BY 4.0",
+   1798525565
+  ],
+  "a-vit": [
+   "",
+   1798525568
+  ],
+  "2605.11832": [
+   "",
+   1798525571
+  ],
+  "2403.01851": [
+   "",
+   1798525574
+  ],
+  "2505.04616": [
+   "CC BY 4.0",
+   1798525578
+  ],
+  "2512.21220": [
+   "",
+   1798525581
+  ],
+  "a-clip": [
+   "",
+   1798525584
+  ],
+  "2609.02097": [
+   "",
+   1798525587
+  ],
+  "2407.19660": [
+   "CC BY 4.0",
+   1798525591
+  ],
+  "2605.19020": [
+   "CC BY 4.0",
+   1798525594
+  ],
+  "1901.08971": [
+   "",
+   1798525597
+  ],
+  "a-aasist": [
+   "",
+   1798525601
+  ],
+  "2606.12595": [
+   "",
+   1798525604
+  ],
+  "2212.10957": [
+   "",
+   1798525607
+  ],
+  "2506.01783": [
+   "",
+   1798525610
+  ],
+  "2308.02457": [
+   "",
+   1798525614
+  ],
+  "a-arcface": [
+   "CC BY 4.0",
+   1798525617
+  ],
+  "2508.01603": [
+   "",
+   1798525620
+  ],
+  "2605.17737": [
+   "",
+   1798525623
+  ],
+  "2604.09018": [
+   "",
+   1798525626
+  ],
+  "2603.05310": [
+   "",
+   1798525630
+  ],
+  "a-ddpm": [
+   "",
+   1798525633
+  ],
+  "2606.10223": [
+   "",
+   1798525636
+  ],
+  "2606.21735": [
+   "CC BY 4.0",
+   1798525639
+  ],
+  "2608.26544": [
+   "CC BY 4.0",
+   1798528767
+  ],
+  "2612.43317": [
+   "",
+   1798528771
+  ],
+  "a-detr": [
+   "CC0",
+   1798528774
+  ],
+  "a-fasterrcnn": [
+   "",
+   1798528777
+  ],
+  "a-hidden": [
+   "",
+   1798528780
+  ],
+  "a-mae": [
+   "CC BY 4.0",
+   1798528783
+  ],
+  "a-sam": [
+   "",
+   1798528787
+  ],
+  "a-senet": [
+   "",
+   1798528790
+  ],
+  "a-trufor": [
+   "",
+   1798528793
+  ],
+  "2512.22501": [
+   "",
+   1798539684
+  ],
+  "2612.45136": [
+   "",
+   1798581325
+  ],
+  "2612.45443": [
+   "",
+   1798620045
+  ],
+  "2612.47029": [
+   "",
+   1798634998
+  ],
+  "2612.40954": [
+   "",
+   1798635001
+  ],
+  "2612.41448": [
+   "",
+   1798635004
+  ],
+  "2612.41454": [
+   "",
+   1798635008
+  ],
+  "2612.38632": [
+   "",
+   1798648953
+  ],
+  "2612.39625": [
+   "",
+   1798648956
+  ],
+  "2612.46632": [
+   "",
+   1798662569
+  ],
+  "2603.05537": [
+   "",
+   1798698310
+  ],
+  "2612.48994": [
+   "",
+   1798726664
+  ],
+  "2612.45391": [
+   "",
+   1798726667
+  ],
+  "2604.12941": [
+   "",
+   1798726670
+  ],
+  "2607.17761": [
+   "",
+   1798726673
+  ],
+  "2604.12341": [
+   "",
+   1798726676
+  ],
+  "2612.34004": [
+   "",
+   1798726679
+  ],
+  "2607.18040": [
+   "",
+   1798726683
+  ],
+  "2612.35524": [
+   "",
+   1798726686
+  ],
+  "2604.11231": [
+   "",
+   1798726689
+  ],
+  "2612.35525": [
+   "",
+   1798726692
+  ],
+  "2612.48085": [
+   "",
+   1798787159
+  ],
+  "2612.48821": [
+   "",
+   1798787162
+  ],
+  "2604.23957": [
+   "",
+   1798801105
+  ],
+  "2603.29295": [
+   "",
+   1798801108
+  ],
+  "2510.26213": [
+   "",
+   1798870141
+  ],
+  "2509.12546": [
+   "",
+   1798870268
+  ],
+  "2605.16080": [
+   "",
+   1798870272
+  ],
+  "2508.01873": [
+   "",
+   1798870275
+  ]
+ },
+ "held": {
+  "Bnk8a6KajCE": "p-2503-20644",
+  "GBoSMyjDyRo": "p-2605-09976",
+  "6IJIXn7rBKk": "d-10-1109-tpami-2026-3766990",
+  "rJ0Bm5_LgBo": "p-2506-06858",
+  "h31BeHgRPZ0": "a-transformer",
+  "O567YZAjvTk": "p-2612-06614"
+ },
+ "full": 1798663976
+}

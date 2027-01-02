@@ -1,0 +1,54 @@
+{
+  "cooldown": 1798736679,
+  "daily": {
+    "date": "2027-01-02",
+    "finished": [
+      "p-2505-04616",
+      "p-2612-22041"
+    ],
+    "target": 2,
+    "uploads": 4
+  },
+  "full_times": [
+    1798835026,
+    1798863456
+  ],
+  "p-2201-03299": {
+    "after": 1799377704,
+    "review": "No verified architecture crop in original PDF"
+  },
+  "p-2211-10578": {
+    "education": "uiBL8uNTqQc",
+    "full": "pPjaclRI2OY",
+    "teaser": "ceUV6ToQrV8",
+    "thumbnail": "pPjaclRI2OY"
+  },
+  "p-2410-10238": {
+    "education": "U68FZHmiiu0",
+    "full": "aZ15LydDcaI",
+    "teaser": "VJH-GnNRpog",
+    "thumbnail": "aZ15LydDcaI"
+  },
+  "p-2505-04616": {
+    "full": "4hjAPQQrN4k",
+    "teaser": "iQvFHbOBcAw",
+    "thumbnail": "4hjAPQQrN4k"
+  },
+  "p-2608-29021": {
+    "full": "nLfQye2bVZY",
+    "teaser": "Za0h2cPF8aY",
+    "thumbnail": "nLfQye2bVZY"
+  },
+  "p-2612-22041": {
+    "full": "UD4I9QfvuuI",
+    "teaser": "2t0mFBaEZAQ",
+    "thumbnail": "UD4I9QfvuuI"
+  },
+  "recent": [
+    1798802681,
+    1798835026,
+    1798848157,
+    1798863456,
+    1798878822
+  ]
+}
