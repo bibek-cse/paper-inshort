@@ -1,0 +1,1 @@
+Narration and scripts of the shorts in PaperInShort. Written by the workflows on main. © 2026 Bibek (bibek-cse), all rights reserved. Quotes and figures belong to the papers and are linked. Music: Kevin MacLeod (incompetech.com), CC BY 4.0.
